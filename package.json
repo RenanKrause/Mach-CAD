@@ -1,0 +1,13 @@
+{
+  "name": "cut-flow-cad",
+  "version": "0.1.0",
+  "private": true,
+  "scripts": {
+    "build:core": "tsc -p tsconfig.json",
+    "check:js": "node --check main.js && powershell -NoProfile -Command \"Get-ChildItem js -Filter *.js | ForEach-Object { node --check $_.FullName }\"",
+    "check": "npm run build:core && npm run check:js"
+  },
+  "devDependencies": {
+    "typescript": "^5.9.3"
+  }
+}
