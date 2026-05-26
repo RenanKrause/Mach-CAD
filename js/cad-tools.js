@@ -591,6 +591,59 @@ function convertShapeToJoinableLine(shape) {
   return line;
 }
 
+function tryJoinSelectedShapes() {
+  const selected = (state.selectedShapes || []).filter(shape =>
+    shape && ['Line', 'Arc', 'Circle'].includes(shape.getClassName())
+  );
+  if (selected.length < 2) return false;
+
+  const joinables = selected.map(shape => convertShapeToJoinableLine(shape)).filter(Boolean);
+  if (joinables.length < 2) return false;
+
+  const baseShape = joinables[0];
+  let mergedPoints = [...(baseShape.points ? baseShape.points() : [])];
+  const used = new Set([0]);
+  let progressed = true;
+
+  while (progressed) {
+    progressed = false;
+    for (let i = 1; i < joinables.length; i += 1) {
+      if (used.has(i)) continue;
+      const candidate = joinables[i];
+      const candidatePoints = candidate.points ? candidate.points() : [];
+      const combined = combineFlatPointChains(mergedPoints, candidatePoints);
+      if (!combined) continue;
+      mergedPoints = combined;
+      used.add(i);
+      progressed = true;
+    }
+  }
+
+  if (used.size < 2) return false;
+
+  baseShape.points(mergedPoints);
+  normalizeLineClosure(baseShape);
+
+  joinables.forEach((shape, index) => {
+    if (index === 0) return;
+    if (used.has(index)) shape.destroy();
+  });
+
+  const targetLayer = baseShape.getLayer();
+  if (targetLayer) targetLayer.batchDraw();
+  clearSelection();
+  selectShape(baseShape);
+  updateLayersUI();
+  updatePropertiesPanel();
+  updateGrips();
+  commitHistory();
+  if (typeof pushCommandLog === 'function') {
+    const closed = !!(baseShape.closed && baseShape.closed());
+    pushCommandLog(`UNIR aplicado (${used.size} objetos${closed ? ', fechado' : ''})`);
+  }
+  return true;
+}
+
 function getPolylineTrimIntersections(targetShape, points) {
   const intersections = [];
   const epsilon = 0.0001;

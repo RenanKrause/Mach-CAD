@@ -9,7 +9,7 @@ document.querySelectorAll('.tool-btn:not(.toggle-btn)').forEach(btn => {
     }
     state.clickCount = 0;
     
-    if (btn.dataset.tool !== 'select') {
+    if (btn.dataset.tool !== 'select' && btn.dataset.tool !== 'join') {
       clearSelection();
     }
 
@@ -17,6 +17,14 @@ document.querySelectorAll('.tool-btn:not(.toggle-btn)').forEach(btn => {
     btn.classList.add('active');
     state.tool = btn.dataset.tool;
     toolStatus.textContent = btn.textContent; // Texto industrial
+    if (state.tool === 'join' && state.selectedShapes.length >= 2 && typeof tryJoinSelectedShapes === 'function') {
+      const applied = tryJoinSelectedShapes();
+      if (applied) {
+        const selectBtn = document.querySelector('.tool-btn[data-tool="select"]');
+        if (selectBtn) selectBtn.click();
+        return;
+      }
+    }
     if (state.tool === 'offset' && typeof askOffsetDistance === 'function') {
       askOffsetDistance();
     }
