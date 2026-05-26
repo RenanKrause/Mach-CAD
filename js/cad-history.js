@@ -28,7 +28,7 @@ function serializeShape(shape) {
       points: [...shape.points()],
       tension: shape.tension() || 0,
       closed: !!shape.closed?.(),
-      lineCap: shape.lineCap?.() || 'round',
+      lineCap: shape.lineCap?.() || 'butt',
       lineJoin: shape.lineJoin?.() || 'round'
     };
   }
@@ -60,7 +60,8 @@ function serializeShape(shape) {
       innerRadius: shape.innerRadius(),
       outerRadius: shape.outerRadius(),
       angle: shape.angle(),
-      rotation: shape.rotation()
+      rotation: shape.rotation(),
+      lineCap: shape.lineCap?.() || 'butt'
     };
   }
 
@@ -99,7 +100,7 @@ function createShapeFromData(data, layerObj) {
       points: data.points,
       tension: data.tension || 0,
       closed: !!data.closed,
-      lineCap: data.lineCap || 'round',
+      lineCap: data.lineCap || 'butt',
       lineJoin: data.lineJoin || 'round'
     });
     enablePrecisePicking(shape);
@@ -125,7 +126,8 @@ function createShapeFromData(data, layerObj) {
       y: data.y,
       innerRadius: data.innerRadius,
       outerRadius: data.outerRadius,
-      angle: data.angle
+      angle: data.angle,
+      lineCap: data.lineCap || 'butt'
     });
   } else if (data.type === 'Dimension' && data.dimensionData) {
     const dimension = data.dimensionData;

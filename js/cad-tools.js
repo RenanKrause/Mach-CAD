@@ -42,13 +42,25 @@ function getClosestLineSegmentInfo(points, pos) {
   return best;
 }
 
-function getTrimIntersections(targetShape, segmentInfo) {
-  const intersections = [];
-  const epsilon = 0.0001;
-
-  getCadShapes({ includeLocked: true }).forEach(shape => {
+function getTrimCandidateShapes(targetShape, referenceShapes = null) {
+  const references = Array.isArray(referenceShapes) && referenceShapes.length > 0
+    ? referenceShapes
+    : getCadShapes({ includeLocked: true });
+  const unique = [];
+  references.forEach(shape => {
     if (!shape || shape === targetShape) return;
+    if (!shape.getClassName) return;
+    if (typeof shape.getLayer === 'function' && !shape.getLayer()) return;
+    if (!unique.includes(shape)) unique.push(shape);
+  });
+  return unique;
+}
 
+function getTrimIntersections(targetShape, segmentInfo, referenceShapes = null) {
+  const intersections = [];
+  const epsilon = 1e-6; // epsilon mínimo: não filtra interseções válidas próximas dos endpoints
+
+  getTrimCandidateShapes(targetShape, referenceShapes).forEach(shape => {
     getIntersectionsOnSegmentFromShape(segmentInfo.a, segmentInfo.b, shape).forEach(hit => {
       const t = getLineParamOnSegment(hit, segmentInfo.a, segmentInfo.b);
       if (t <= epsilon || t >= 1 - epsilon) return;
@@ -233,7 +245,7 @@ function createArcFromCircleTrim(circleShape, startAngle, sweepAngle) {
     rotation: startAngle,
     stroke: circleShape.stroke(),
     strokeWidth: circleShape.strokeWidth(),
-    lineCap: 'round',
+    lineCap: 'butt',
     lineJoin: 'round',
     listening: true,
     layerId: circleShape.getAttr('layerId'),
@@ -253,7 +265,7 @@ function createArcFromCircleTrim(circleShape, startAngle, sweepAngle) {
   return arcShape;
 }
 
-function trimCircleShapeAtClick(circleShape, clickPos) {
+function trimCircleShapeAtClick(circleShape, clickPos, referenceShapes = null) {
   if (!circleShape || circleShape.getClassName() !== 'Circle' || !clickPos) return false;
   const cx = circleShape.x();
   const cy = circleShape.y();
@@ -262,12 +274,16 @@ function trimCircleShapeAtClick(circleShape, clickPos) {
 
   const hits = [];
   const addUniqueHit = (point) => {
-    const exists = hits.some(item => Math.hypot(item.x - point.x, item.y - point.y) < 0.8);
+    // Deduplicar por ângulo no círculo (0.05°) — evita merge de pontos próximos em casos de linha quase-tangente
+    const angle = normalizeAngleDeg(Math.atan2(point.y - cy, point.x - cx) * 180 / Math.PI);
+    const exists = hits.some(item => {
+      const itemAngle = normalizeAngleDeg(Math.atan2(item.y - cy, item.x - cx) * 180 / Math.PI);
+      return getCircularDistance(angle, itemAngle) < 0.05;
+    });
     if (!exists) hits.push(point);
   };
 
-  getCadShapes({ includeLocked: true }).forEach(shape => {
-    if (!shape || shape === circleShape) return;
+  getTrimCandidateShapes(circleShape, referenceShapes).forEach(shape => {
     getCircleIntersectionsWithShape(cx, cy, radius, shape).forEach(addUniqueHit);
   });
 
@@ -334,7 +350,7 @@ function createArcCloneFromSource(sourceArc, startAngle, sweepAngle) {
   return clone;
 }
 
-function trimArcShapeAtClick(arcShape, clickPos) {
+function trimArcShapeAtClick(arcShape, clickPos, referenceShapes = null) {
   if (!arcShape || arcShape.getClassName() !== 'Arc' || !clickPos) return false;
 
   const cx = arcShape.x();
@@ -348,16 +364,16 @@ function trimArcShapeAtClick(arcShape, clickPos) {
   const hits = [];
   const addUniqueHit = (point) => {
     if (!isPointOnArcShape(point, arcShape, 1.5, 1.2)) return;
-    const exists = hits.some(item => Math.hypot(item.point.x - point.x, item.point.y - point.y) < 0.8);
-    if (exists) return;
+    // Deduplicar por ângulo (0.05°) para não perder interseções próximas em arcos com linha quase-tangente
     const angle = getPointAngleDeg(point, cx, cy);
+    const exists = hits.some(item => getCircularDistance(angle, item.angle) < 0.05);
+    if (exists) return;
     const t = getCircularSweep(arcStart, angle) / arcSweep;
     if (t <= 0.0001 || t >= 0.9999) return;
     hits.push({ point, angle, t });
   };
 
-  getCadShapes({ includeLocked: true }).forEach(shape => {
-    if (!shape || shape === arcShape) return;
+  getTrimCandidateShapes(arcShape, referenceShapes).forEach(shape => {
     getCircleIntersectionsWithShape(cx, cy, radius, shape).forEach(addUniqueHit);
   });
 
@@ -568,13 +584,51 @@ function convertShapeToJoinableLine(shape) {
     points: sampledFlat,
     stroke: shape.stroke ? shape.stroke() : getActiveLayerColor(),
     strokeWidth: shape.strokeWidth ? shape.strokeWidth() : 2,
-    lineCap: 'round',
+    lineCap: 'butt',
     lineJoin: 'round',
     tension: 0,
     layerId: shape.getAttr('layerId'),
     colorMode: shape.getAttr('colorMode') || 'layer',
     listening: true,
     closed: shape.getClassName() === 'Circle'
+  });
+  if (shape.getAttr('manualStroke')) {
+    line.setAttr('manualStroke', shape.getAttr('manualStroke'));
+  }
+  line.hasSelection = false;
+  line.originalStroke = null;
+  line.setAttr('entityId', `ent_${Date.now()}_${Math.random().toString(16).slice(2)}`);
+  sourceLayer.add(line);
+
+  const layerObj = getLayerForShape(shape);
+  if (layerObj) applyLayerStyle(line, layerObj);
+  enablePrecisePicking(line);
+  shape.destroy();
+  return line;
+}
+
+function convertRectToTrimLine(shape) {
+  if (!shape || shape.getClassName() !== 'Rect') return null;
+  const sourceLayer = shape.getLayer();
+  if (!sourceLayer) return null;
+
+  const x1 = shape.x();
+  const y1 = shape.y();
+  const x2 = x1 + shape.width();
+  const y2 = y1 + shape.height();
+  if (![x1, y1, x2, y2].every(Number.isFinite)) return null;
+
+  const line = new Konva.Line({
+    points: [x1, y1, x2, y1, x2, y2, x1, y2, x1, y1],
+    stroke: shape.stroke ? shape.stroke() : getActiveLayerColor(),
+    strokeWidth: shape.strokeWidth ? shape.strokeWidth() : (state.defaultStrokeWidth || 1.2),
+    lineCap: 'butt',
+    lineJoin: 'round',
+    tension: 0,
+    layerId: shape.getAttr('layerId'),
+    colorMode: shape.getAttr('colorMode') || 'layer',
+    listening: true,
+    closed: false
   });
   if (shape.getAttr('manualStroke')) {
     line.setAttr('manualStroke', shape.getAttr('manualStroke'));
@@ -644,7 +698,7 @@ function tryJoinSelectedShapes() {
   return true;
 }
 
-function getPolylineTrimIntersections(targetShape, points) {
+function getPolylineTrimIntersections(targetShape, points, referenceShapes = null) {
   const intersections = [];
   const epsilon = 0.0001;
   const vertices = flatPointsToPointList(points);
@@ -655,9 +709,7 @@ function getPolylineTrimIntersections(targetShape, points) {
     targetSegments.push({ a: vertices[i], b: vertices[i + 1], segmentIndex: i });
   }
 
-  getCadShapes({ includeLocked: true }).forEach(shape => {
-    if (!shape || shape === targetShape) return;
-
+  getTrimCandidateShapes(targetShape, referenceShapes).forEach(shape => {
     targetSegments.forEach(target => {
       getIntersectionsOnSegmentFromShape(target.a, target.b, shape).forEach(hit => {
         const t = getLineParamOnSegment(hit, target.a, target.b);
@@ -733,7 +785,7 @@ function applySplitPolylineShapes(shape, left, right) {
   return true;
 }
 
-function trimPolylineWithSplit(shape, points, segmentInfo, intersections) {
+function trimPolylineWithSplit(shape, points, segmentInfo, intersections, referenceShapes = null) {
   const vertices = flatPointsToPointList(points);
   const localBeforeHits = intersections.filter(hit => hit.t < segmentInfo.tClick).sort((a, b) => b.t - a.t);
   const localAfterHits = intersections.filter(hit => hit.t > segmentInfo.tClick).sort((a, b) => a.t - b.t);
@@ -757,7 +809,7 @@ function trimPolylineWithSplit(shape, points, segmentInfo, intersections) {
   }
 
   const clickS = segmentInfo.segmentIndex + segmentInfo.tClick;
-  const globalIntersections = getPolylineTrimIntersections(shape, points);
+  const globalIntersections = getPolylineTrimIntersections(shape, points, referenceShapes);
   const beforeHits = globalIntersections.filter(hit => hit.s < clickS - 0.0001).sort((a, b) => b.s - a.s);
   const afterHits = globalIntersections.filter(hit => hit.s > clickS + 0.0001).sort((a, b) => a.s - b.s);
   if (beforeHits.length === 0 || afterHits.length === 0) return false;
@@ -770,27 +822,62 @@ function trimPolylineWithSplit(shape, points, segmentInfo, intersections) {
   return applySplitPolylineShapes(shape, split.left, split.right);
 }
 
-function trimLineShapeAtClick(shape, clickPos) {
+function trimLineShapeAtClick(shape, clickPos, referenceShapes = null) {
   if (!shape || shape.getClassName() !== 'Line' || !clickPos) return false;
 
   const points = [...shape.points()];
   const segmentInfo = getClosestLineSegmentInfo(points, clickPos);
   if (!segmentInfo) return false;
   const segmentCount = points.length / 2 - 1;
-  const intersections = getTrimIntersections(shape, segmentInfo);
+  const intersections = getTrimIntersections(shape, segmentInfo, referenceShapes);
 
-  // Linha simples: pode aparar qualquer lado do segmento.
+  // Linha simples: comportamento AutoCAD — divide se o clique fica entre dois cortes,
+  // ou encurta se o clique está além de apenas um corte.
   if (segmentCount === 1) {
     if (intersections.length === 0) return false;
 
-    const nearestHit = intersections[0];
-    const trimStartSide = segmentInfo.tClick <= nearestHit.t;
-    if (trimStartSide) {
-      points[0] = nearestHit.point.x;
-      points[1] = nearestHit.point.y;
+    const clickT = segmentInfo.tClick;
+    const before = intersections.filter(hit => hit.t < clickT - 1e-6).sort((a, b) => b.t - a.t);
+    const after  = intersections.filter(hit => hit.t > clickT + 1e-6).sort((a, b) => a.t - b.t);
+
+    if (before.length > 0 && after.length > 0) {
+      // Clique entre dois cortes: remove o trecho do meio e gera dois segmentos
+      const leftHit  = before[0];
+      const rightHit = after[0];
+
+      const leftPts  = [points[0], points[1], leftHit.point.x,  leftHit.point.y];
+      const rightPts = [rightHit.point.x, rightHit.point.y, points[2], points[3]];
+
+      if (Math.hypot(leftPts[2]  - leftPts[0],  leftPts[3]  - leftPts[1])  < 0.001) return false;
+      if (Math.hypot(rightPts[2] - rightPts[0], rightPts[3] - rightPts[1]) < 0.001) return false;
+
+      shape.points(leftPts);
+
+      const layer = shape.getLayer();
+      if (!layer) return false;
+
+      const rightShape = shape.clone({ points: rightPts, listening: true });
+      rightShape.hasSelection = false;
+      rightShape.originalStroke = null;
+      rightShape.setAttr('entityId', `ent_${Date.now()}_${Math.random().toString(16).slice(2)}`);
+      layer.add(rightShape);
+
+      const layerObj = getLayerForShape(shape);
+      if (layerObj) applyLayerStyle(rightShape, layerObj);
+      enablePrecisePicking(shape);
+      enablePrecisePicking(rightShape);
+      return true;
+    }
+
+    // Clique além de apenas um corte: encurta para esse corte
+    const hit = before.length > 0 ? before[0] : after[0];
+    const trimStart = clickT <= hit.t;
+    if (trimStart) {
+      points[0] = hit.point.x;
+      points[1] = hit.point.y;
     } else {
-      points[2] = nearestHit.point.x;
-      points[3] = nearestHit.point.y;
+      points[2] = hit.point.x;
+      points[3] = hit.point.y;
     }
 
     if (Math.hypot(points[2] - points[0], points[3] - points[1]) < 0.001) return false;
@@ -798,7 +885,7 @@ function trimLineShapeAtClick(shape, clickPos) {
     return true;
   }
 
-  if (trimPolylineWithSplit(shape, points, segmentInfo, intersections)) {
+  if (trimPolylineWithSplit(shape, points, segmentInfo, intersections, referenceShapes)) {
     return true;
   }
 
@@ -1053,6 +1140,7 @@ function handleToolClick(pos, targetShape) {
   if (!layer) return;
 
   const color = getActiveLayerColor();
+  const drawStrokeWidth = state.defaultStrokeWidth || 1.2;
 
   if (state.tool === 'line') {
     if (!state.drawing) {
@@ -1061,8 +1149,8 @@ function handleToolClick(pos, targetShape) {
       state.tempShape = new Konva.Line({
         points: [pos.x, pos.y, pos.x, pos.y],
         stroke: color,
-        strokeWidth: 2,
-        lineCap: 'round',
+        strokeWidth: drawStrokeWidth,
+        lineCap: 'butt',
         lineJoin: 'round',
         layerId: activeLayerObj.id,
         colorMode: 'layer',
@@ -1078,13 +1166,13 @@ function handleToolClick(pos, targetShape) {
       enablePrecisePicking(finishedLine);
       state.tempShape = null;
       commitHistory();
-      // Iniciar prÃ³xima linha conectada
+      // Iniciar próxima linha conectada
       state.startPoint = endPos;
       state.tempShape = new Konva.Line({
         points: [endPos.x, endPos.y, endPos.x, endPos.y],
         stroke: color,
-        strokeWidth: 2,
-        lineCap: 'round',
+        strokeWidth: drawStrokeWidth,
+        lineCap: 'butt',
         lineJoin: 'round',
         layerId: activeLayerObj.id,
         colorMode: 'layer',
@@ -1101,7 +1189,7 @@ function handleToolClick(pos, targetShape) {
       state.tempShape = new Konva.Rect({
         x: pos.x, y: pos.y,
         width: 0, height: 0,
-        stroke: color, strokeWidth: 2,
+        stroke: color, strokeWidth: drawStrokeWidth,
         layerId: activeLayerObj.id,
         colorMode: 'layer',
         listening: false
@@ -1125,7 +1213,7 @@ function handleToolClick(pos, targetShape) {
       state.startPoint = pos;
       state.tempShape = new Konva.Circle({
         x: pos.x, y: pos.y, radius: 0,
-        stroke: color, strokeWidth: 2,
+        stroke: color, strokeWidth: drawStrokeWidth,
         layerId: activeLayerObj.id,
         colorMode: 'layer',
         listening: false
@@ -1152,8 +1240,8 @@ function handleToolClick(pos, targetShape) {
       state.tempShape = new Konva.Line({
         points: [pos.x, pos.y, pos.x, pos.y],
         stroke: color,
-        strokeWidth: 2,
-        lineCap: 'round',
+        strokeWidth: drawStrokeWidth,
+        lineCap: 'butt',
         lineJoin: 'round',
         tension: isTensioned ? 0.5 : 0,
         layerId: activeLayerObj.id,
@@ -1194,7 +1282,8 @@ function handleToolClick(pos, targetShape) {
         x: state.startPoint.x, y: state.startPoint.y,
         innerRadius: state.radius, outerRadius: state.radius,
         angle: 0, rotation: state.startAngle,
-        stroke: color, strokeWidth: 2,
+        stroke: color, strokeWidth: drawStrokeWidth,
+        lineCap: 'butt',
         layerId: activeLayerObj.id,
         colorMode: 'layer'
       });
@@ -1284,21 +1373,36 @@ function handleToolClick(pos, targetShape) {
   }
 
   else if (state.tool === 'trim') {
+    const rawCutters = Array.isArray(state.trimCuttingShapes)
+      ? state.trimCuttingShapes.filter(shape => shape && typeof shape.getLayer === 'function' && shape.getLayer())
+      : [];
+    // Comportamento AutoCAD: sem pré-seleção usa TODAS as formas visíveis como aresta de corte
+    const trimCutters = rawCutters.length > 0 ? rawCutters : getCadShapes({ includeLocked: false });
+
     const clickPos = getRelativePointerPosition() || pos;
     let trimTarget = targetShape;
 
-    if (!trimTarget || trimTarget === stage || trimTarget === gridLayer || trimTarget === uiLayer || (trimTarget.getClassName() !== 'Line' && trimTarget.getClassName() !== 'Circle' && trimTarget.getClassName() !== 'Arc')) {
+    if (!trimTarget || trimTarget === stage || trimTarget === gridLayer || trimTarget === uiLayer || (trimTarget.getClassName() !== 'Line' && trimTarget.getClassName() !== 'Circle' && trimTarget.getClassName() !== 'Arc' && trimTarget.getClassName() !== 'Rect')) {
       const nearbyShape = findClosestSelectableShape(clickPos, 20);
-      if (nearbyShape && (nearbyShape.getClassName() === 'Line' || nearbyShape.getClassName() === 'Circle' || nearbyShape.getClassName() === 'Arc')) trimTarget = nearbyShape;
+      if (nearbyShape && (nearbyShape.getClassName() === 'Line' || nearbyShape.getClassName() === 'Circle' || nearbyShape.getClassName() === 'Arc' || nearbyShape.getClassName() === 'Rect')) trimTarget = nearbyShape;
+    }
+
+    if (trimTarget && trimTarget.getClassName && trimTarget.getClassName() === 'Rect') {
+      const converted = convertRectToTrimLine(trimTarget);
+      if (converted) trimTarget = converted;
     }
 
     const appliedTrim = trimTarget && (
-      (trimTarget.getClassName() === 'Line' && trimLineShapeAtClick(trimTarget, clickPos)) ||
-      (trimTarget.getClassName() === 'Circle' && trimCircleShapeAtClick(trimTarget, clickPos)) ||
-      (trimTarget.getClassName() === 'Arc' && trimArcShapeAtClick(trimTarget, clickPos))
+      (trimTarget.getClassName() === 'Line' && trimLineShapeAtClick(trimTarget, clickPos, trimCutters)) ||
+      (trimTarget.getClassName() === 'Circle' && trimCircleShapeAtClick(trimTarget, clickPos, trimCutters)) ||
+      (trimTarget.getClassName() === 'Arc' && trimArcShapeAtClick(trimTarget, clickPos, trimCutters))
     );
 
     if (appliedTrim) {
+      // Garantir lineCap butt em todas as formas afetadas (evita cap arredondado sobrepondo junção)
+      if (trimTarget && trimTarget.getLayer && trimTarget.getLayer()) {
+        if (trimTarget.lineCap) trimTarget.lineCap('butt');
+      }
       const targetLayer = trimTarget.getLayer();
       if (targetLayer) targetLayer.batchDraw();
       updateLayersUI();

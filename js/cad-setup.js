@@ -48,6 +48,7 @@ const state = {
   clickCount: 0,   // Quantos cliques na ferramenta atual
   points: [],      // Pontos para ferramentas multi-clique
   snappingTolerance: 22,
+  defaultStrokeWidth: 1.2,
   gridSnap: false,
   gridSize: 24,
   activeLayerId: null,
@@ -56,6 +57,7 @@ const state = {
   theme: document.documentElement.dataset.theme || 'dark',
   offsetDistance: null,
   selectedShapes: [],
+  trimCuttingShapes: [],
   renamingLayerId: null,
   grips: [],
   history: {

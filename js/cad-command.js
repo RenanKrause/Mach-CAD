@@ -144,18 +144,27 @@ function dxfAddArc(out, layerName, color, cx, cy, radius, startAngle, endAngle) 
   );
 }
 
-function dxfAddLwPolyline(out, layerName, color, points, closed = false) {
-  if (!Array.isArray(points) || points.length < 2) return;
+// POLYLINE/VERTEX/SEQEND — compatível com AC1009 (R12) e todas as versões posteriores.
+// LWPOLYLINE só existe a partir do AC1015 (R2000) e causa erros no R12.
+function dxfAddPolylineR12(out, layerName, color, vertices, closed = false) {
+  if (!Array.isArray(vertices) || vertices.length < 2) return;
+  const lName = dxfSafeLayerName(layerName);
   out.push(
-    '0', 'LWPOLYLINE',
-    '8', dxfSafeLayerName(layerName),
+    '0', 'POLYLINE',
+    '8', lName,
     '62', String(color),
-    '90', String(points.length),
-    '70', closed ? '1' : '0'
+    '66', '1',              // flag: vertices seguem
+    '70', closed ? '1' : '0',
+    '10', '0.0', '20', '0.0', '30', '0.0'
   );
-  points.forEach(point => {
-    out.push('10', dxfNumber(point.x), '20', dxfNumber(point.y));
+  vertices.forEach(pt => {
+    out.push(
+      '0', 'VERTEX',
+      '8', lName,
+      '10', dxfNumber(pt.x), '20', dxfNumber(pt.y), '30', '0.0'
+    );
   });
+  out.push('0', 'SEQEND', '8', lName);
 }
 
 function areDxfPointsClose(a, b, tolerance = 0.01) {
@@ -208,15 +217,27 @@ async function exportDrawingAsDxf() {
     return false;
   }
 
-  // Modo ultra-compatível para AutoCAD:
-  // DXF ASCII com apenas seção ENTITIES.
-  // Evita problemas de TABLES/HEADER em versões e validadores mais rígidos.
+  // ── 1. Coletar entidades e calcular extents ──────────────────────────────
   const entities = [];
   let entityCount = 0;
+  let minX = Infinity, minY = Infinity, maxX = -Infinity, maxY = -Infinity;
+
+  function expandBounds(x, y) {
+    if (!Number.isFinite(x) || !Number.isFinite(y)) return;
+    if (x < minX) minX = x;
+    if (y < minY) minY = y;
+    if (x > maxX) maxX = x;
+    if (y > maxY) maxY = y;
+  }
+
+  // Konva Y cresce para baixo; DXF Y cresce para cima. Invertemos.
+  function dy(y) { return -y; }
 
   state.layers.forEach(layer => {
+    if (!layer.visible) return;
     const layerName = dxfSafeLayerName(layer.name || layer.id || '0');
     const layerColor = toDxfColorNumber(layer.color);
+
     layer.konvaLayer.getChildren().forEach(shape => {
       if (!shape || shape === state.tempShape || shape === state.tempLine || shape === state.selectionWindow.rect) return;
       if (shape.getAttr && shape.getAttr('isDimension')) return;
@@ -227,57 +248,63 @@ async function exportDrawingAsDxf() {
 
       if (cls === 'Line') {
         const pts = shape.points ? shape.points() : [];
-        if (pts.length >= 6) {
-          const vertices = [];
-          for (let i = 0; i < pts.length; i += 2) {
-            if (![pts[i], pts[i + 1]].every(Number.isFinite)) return;
-            vertices.push({ x: pts[i], y: pts[i + 1] });
-          }
-          let isClosed = !!(shape.closed && shape.closed());
-          if (!isClosed && vertices.length >= 3 && areDxfPointsClose(vertices[0], vertices[vertices.length - 1])) {
-            isClosed = true;
-            vertices.pop();
-          }
-          if (vertices.length >= 3) {
-            dxfAddLwPolyline(entities, layerName, color, vertices, isClosed);
-            entityCount += 1;
-          } else {
-            for (let i = 0; i < vertices.length - 1; i += 1) {
-              dxfAddLine(entities, layerName, color, vertices[i].x, vertices[i].y, vertices[i + 1].x, vertices[i + 1].y);
-              entityCount += 1;
-            }
-          }
-        } else {
-          for (let i = 0; i < pts.length - 2; i += 2) {
-            if (![pts[i], pts[i + 1], pts[i + 2], pts[i + 3]].every(Number.isFinite)) continue;
-            dxfAddLine(entities, layerName, color, pts[i], pts[i + 1], pts[i + 2], pts[i + 3]);
-            entityCount += 1;
-          }
+        if (pts.length < 4) return;
+
+        const verts = [];
+        for (let i = 0; i < pts.length; i += 2) {
+          if (![pts[i], pts[i + 1]].every(Number.isFinite)) return;
+          const vx = pts[i], vy = dy(pts[i + 1]);
+          verts.push({ x: vx, y: vy });
+          expandBounds(vx, vy);
         }
+
+        let closed = !!(shape.closed && shape.closed());
+        if (!closed && verts.length >= 3 && areDxfPointsClose(verts[0], verts[verts.length - 1])) {
+          closed = true;
+          verts.pop();
+        }
+
+        if (verts.length === 2) {
+          dxfAddLine(entities, layerName, color, verts[0].x, verts[0].y, verts[1].x, verts[1].y);
+          entityCount += 1;
+        } else if (verts.length >= 3) {
+          dxfAddPolylineR12(entities, layerName, color, verts, closed);
+          entityCount += 1;
+        }
+
       } else if (cls === 'Rect') {
-        const x1 = shape.x();
-        const y1 = shape.y();
-        const x2 = x1 + shape.width();
-        const y2 = y1 + shape.height();
-        if (![x1, y1, x2, y2].every(Number.isFinite)) return;
-        dxfAddLwPolyline(entities, layerName, color, [
-          { x: x1, y: y1 },
-          { x: x2, y: y1 },
-          { x: x2, y: y2 },
-          { x: x1, y: y2 }
-        ], true);
+        const rx1 = shape.x(),          ry1 = dy(shape.y());
+        const rx2 = rx1 + shape.width(), ry2 = dy(shape.y() + shape.height());
+        if (![rx1, ry1, rx2, ry2].every(Number.isFinite)) return;
+        expandBounds(rx1, ry1); expandBounds(rx2, ry2);
+        dxfAddPolylineR12(entities, layerName, color,
+          [{ x: rx1, y: ry1 }, { x: rx2, y: ry1 }, { x: rx2, y: ry2 }, { x: rx1, y: ry2 }], true);
         entityCount += 1;
+
       } else if (cls === 'Circle') {
-        if (![shape.x(), shape.y(), shape.radius()].every(Number.isFinite) || shape.radius() <= 0) return;
-        dxfAddCircle(entities, layerName, color, shape.x(), shape.y(), shape.radius());
+        const cx = shape.x(), cy = dy(shape.y()), r = shape.radius();
+        if (![cx, cy, r].every(Number.isFinite) || r <= 0) return;
+        expandBounds(cx - r, cy - r); expandBounds(cx + r, cy + r);
+        dxfAddCircle(entities, layerName, color, cx, cy, r);
         entityCount += 1;
+
       } else if (cls === 'Arc') {
-        const start = ((shape.rotation ? shape.rotation() : 0) % 360 + 360) % 360;
-        const sweep = Math.max(0, Math.abs(shape.angle ? shape.angle() : 0));
-        const end = (start + sweep) % 360;
+        // Konva: rotation = início em graus CW (0 = direita), angle = varredura CW.
+        // DXF: start/end em graus CCW, Y crescendo para cima.
+        // Com inversão de Y: graus CW viram CCW e os extremos trocam de posição.
+        const kStart = ((shape.rotation ? shape.rotation() : 0) % 360 + 360) % 360;
+        const sweep  = Math.max(0, Math.abs(shape.angle ? shape.angle() : 0));
+        if (sweep <= 0.01) return;
+        const kEnd   = (kStart + sweep) % 360;
         const radius = shape.outerRadius ? shape.outerRadius() : shape.radius();
-        if (![shape.x(), shape.y(), radius, start, end].every(Number.isFinite) || radius <= 0 || sweep <= 0.01) return;
-        dxfAddArc(entities, layerName, color, shape.x(), shape.y(), radius, start, end);
+        const cx = shape.x(), cy = dy(shape.y());
+        if (![cx, cy, radius].every(Number.isFinite) || radius <= 0) return;
+
+        const dxfStart = (360 - kEnd   + 360) % 360;
+        const dxfEnd   = (360 - kStart + 360) % 360;
+
+        expandBounds(cx - radius, cy - radius); expandBounds(cx + radius, cy + radius);
+        dxfAddArc(entities, layerName, color, cx, cy, radius, dxfStart, dxfEnd);
         entityCount += 1;
       }
     });
@@ -288,22 +315,106 @@ async function exportDrawingAsDxf() {
     return false;
   }
 
-  const lines = [];
-  lines.push('0', 'SECTION', '2', 'ENTITIES');
-  lines.push(...entities);
-  lines.push('0', 'ENDSEC');
-  lines.push('0', 'EOF');
+  // ── 2. Extents com margem de 5% ─────────────────────────────────────────
+  if (!Number.isFinite(minX)) { minX = 0; minY = 0; maxX = 100; maxY = 100; }
+  const mx = Math.max(5, (maxX - minX) * 0.05);
+  const my = Math.max(5, (maxY - minY) * 0.05);
+  minX -= mx; minY -= my; maxX += mx; maxY += my;
 
-  const content = lines.join('\r\n') + '\r\n';
-  const blob = new Blob([content], { type: 'application/dxf;charset=utf-8' });
+  // ── 3. DXF AC1009 (AutoCAD R12) ─────────────────────────────────────────
+  // Formato mínimo e universal: HEADER + TABLES + ENTITIES.
+  // AC1009 não exige BLOCKS, CLASSES ou OBJECTS → sem erros de parsing.
+  // POLYLINE/VERTEX/SEQEND substitui LWPOLYLINE (que só existe desde R2000).
+  const out = [];
+
+  // HEADER — apenas o essencial para AutoCAD abrir no zoom correto
+  out.push('0', 'SECTION', '2', 'HEADER');
+  out.push('9', '$ACADVER', '1', 'AC1009');
+  out.push('9', '$INSBASE', '10', '0.0', '20', '0.0', '30', '0.0');
+  out.push('9', '$EXTMIN',  '10', dxfNumber(minX), '20', dxfNumber(minY), '30', '0.0');
+  out.push('9', '$EXTMAX',  '10', dxfNumber(maxX), '20', dxfNumber(maxY), '30', '0.0');
+  out.push('0', 'ENDSEC');
+
+  // TABLES
+  out.push('0', 'SECTION', '2', 'TABLES');
+
+  // LTYPE
+  out.push('0', 'TABLE', '2', 'LTYPE', '70', '1');
+  out.push('0', 'LTYPE', '2', 'CONTINUOUS', '70', '0',
+           '3', 'Solid line', '72', '65', '73', '0', '40', '0.0');
+  out.push('0', 'ENDTAB');
+
+  // LAYER — uma entrada por camada visível
+  const visLayers = state.layers.filter(l => l.visible);
+  const layerDefs = visLayers.length > 0 ? visLayers : [{ name: '0', id: '0', color: '#ffffff' }];
+  out.push('0', 'TABLE', '2', 'LAYER', '70', String(layerDefs.length));
+  layerDefs.forEach(l => {
+    out.push('0', 'LAYER',
+      '2', dxfSafeLayerName(l.name || l.id || '0'),
+      '70', '0',
+      '62', String(toDxfColorNumber(l.color)),
+      '6', 'CONTINUOUS');
+  });
+  out.push('0', 'ENDTAB');
+
+  // VPORT — define a vista inicial (*ACTIVE) para AutoCAD abrir com Zoom Extents
+  {
+    const vcx = (minX + maxX) / 2;
+    const vcy = (minY + maxY) / 2;
+    const vw  = Math.max(maxX - minX, 1);
+    const vh  = Math.max(maxY - minY, 1);
+    // AutoCAD usa view height + aspect ratio para reconstruir a janela.
+    // Usamos as dimensões reais do desenho; AutoCAD ajustará ao monitor.
+    const vAspect = vw / vh;
+    out.push('0', 'TABLE', '2', 'VPORT', '70', '1');
+    out.push(
+      '0',  'VPORT',
+      '2',  '*ACTIVE',
+      '70', '0',
+      '10', '0.0',            '20', '0.0',            // canto inf-esq da viewport (normalizado)
+      '11', '1.0',            '21', '1.0',            // canto sup-dir da viewport (normalizado)
+      '12', dxfNumber(vcx),   '22', dxfNumber(vcy),   // centro da vista em coords do desenho
+      '13', '0.0',            '23', '0.0',            // snap base
+      '14', '1.0',            '24', '1.0',            // snap spacing
+      '15', '1.0',            '25', '1.0',            // grid spacing
+      '16', '0.0', '26', '0.0', '36', '1.0',         // direção da vista (planta = Z+)
+      '17', '0.0', '27', '0.0', '37', '0.0',         // ponto alvo da vista
+      '40', dxfNumber(vh),                            // altura da vista em unidades do desenho
+      '41', dxfNumber(vAspect),                       // razão de aspecto (largura/altura)
+      '42', '50.0',                                   // comprimento da lente
+      '43', '0.0',                                    // front clip
+      '44', '0.0',                                    // back clip
+      '50', '0.0',                                    // ângulo do snap
+      '51', '0.0',                                    // twist da vista
+      '71', '0',
+      '72', '1000',
+      '73', '1',
+      '74', '1',
+      '75', '0',
+      '76', '0',
+      '77', '0',
+      '78', '0'
+    );
+    out.push('0', 'ENDTAB');
+  }
+
+  out.push('0', 'ENDSEC');
+
+  // ENTITIES
+  out.push('0', 'SECTION', '2', 'ENTITIES');
+  out.push(...entities);
+  out.push('0', 'ENDSEC');
+
+  out.push('0', 'EOF');
+
+  // ── 4. Salvar ────────────────────────────────────────────────────────────
+  const content = out.join('\r\n') + '\r\n';
+  const blob = new Blob([content], { type: 'text/plain;charset=utf-8' });
   const timestamp = new Date().toISOString().replace(/[:.]/g, '-');
   const filename = `cut-flow-cad-${timestamp}.dxf`;
   const result = await saveDxfBlob(blob, filename);
   if (!result.saved) {
-    if (result.cancelled) {
-      pushCommandLog('DXF cancelado');
-      return false;
-    }
+    if (result.cancelled) { pushCommandLog('DXF cancelado'); return false; }
     pushCommandLog('Falha ao exportar DXF');
     return false;
   }

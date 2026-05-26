@@ -9,7 +9,7 @@ document.querySelectorAll('.tool-btn:not(.toggle-btn)').forEach(btn => {
     }
     state.clickCount = 0;
     
-    if (btn.dataset.tool !== 'select' && btn.dataset.tool !== 'join') {
+    if (btn.dataset.tool !== 'select' && btn.dataset.tool !== 'join' && btn.dataset.tool !== 'trim') {
       clearSelection();
     }
 
@@ -17,6 +17,20 @@ document.querySelectorAll('.tool-btn:not(.toggle-btn)').forEach(btn => {
     btn.classList.add('active');
     state.tool = btn.dataset.tool;
     toolStatus.textContent = btn.textContent; // Texto industrial
+    if (state.tool !== 'trim') {
+      state.trimCuttingShapes = [];
+    }
+    if (state.tool === 'trim') {
+      const cutters = (state.selectedShapes || []).filter(shape => shape && shape.getLayer);
+      state.trimCuttingShapes = cutters;
+      if (typeof pushCommandLog === 'function') {
+        if (cutters.length > 0) {
+          pushCommandLog(`APARAR arestas de corte: ${cutters.length}`);
+        } else {
+          pushCommandLog('APARAR selecione arestas de corte primeiro');
+        }
+      }
+    }
     if (state.tool === 'join' && state.selectedShapes.length >= 2 && typeof tryJoinSelectedShapes === 'function') {
       const applied = tryJoinSelectedShapes();
       if (applied) {

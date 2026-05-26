@@ -65,13 +65,18 @@ function getNearestPointOnSegment(pos, a, b) {
 function getSegmentIntersection(s1, s2) {
   const x1 = s1.a.x, y1 = s1.a.y, x2 = s1.b.x, y2 = s1.b.y;
   const x3 = s2.a.x, y3 = s2.a.y, x4 = s2.b.x, y4 = s2.b.y;
+  // Denominador: se ~0 os segmentos são paralelos ou colineares
   const den = (x1 - x2) * (y3 - y4) - (y1 - y2) * (x3 - x4);
-  if (Math.abs(den) < 0.000001) return null;
-  const px = ((x1 * y2 - y1 * x2) * (x3 - x4) - (x1 - x2) * (x3 * y4 - y3 * x4)) / den;
-  const py = ((x1 * y2 - y1 * x2) * (y3 - y4) - (y1 - y2) * (x3 * y4 - y3 * x4)) / den;
-  const within = (v, a, b) => v >= Math.min(a, b) - 0.001 && v <= Math.max(a, b) + 0.001;
-  if (!within(px, x1, x2) || !within(py, y1, y2) || !within(px, x3, x4) || !within(py, y3, y4)) return null;
-  return { x: px, y: py };
+  if (Math.abs(den) < 1e-10) return null;
+  // Parâmetros paramétricos t (em s1) e u (em s2) — fórmula de interseção linha-linha
+  const t = ((x1 - x3) * (y3 - y4) - (y1 - y3) * (x3 - x4)) / den;
+  const u = -((x1 - x2) * (y1 - y3) - (y1 - y2) * (x1 - x3)) / den;
+  const eps = 1e-6;
+  if (t < -eps || t > 1 + eps || u < -eps || u > 1 + eps) return null;
+  return {
+    x: x1 + t * (x2 - x1),
+    y: y1 + t * (y2 - y1)
+  };
 }
 
 function getShapeBounds(shape) {
@@ -211,60 +216,6 @@ function getExtensionSnapCandidate(pos, a, b) {
 }
 
 // 5. Snapping (Object Snap)
-function getSnapPoint(pos) {
-  if (!pos) return { point: {x:0,y:0}, type: null };
-  if (!state.osnap) return { point: pos, type: null };
-
-  let closestDist = state.snappingTolerance / state.scale;
-  let snapPoint = null;
-  let snapType = null;
-
-  state.layers.forEach(layerObj => {
-    layerObj.konvaLayer.getChildren().forEach(shape => {
-    // Ignorar a forma que estÃ¡ sendo desenhada
-    if (shape === state.tempShape || shape === state.tempLine) return;
-
-    if (shape.getClassName() === 'Line') {
-      const pts = shape.points();
-      // Testar start point
-      let d1 = Math.hypot(pts[0] - pos.x, pts[1] - pos.y);
-      if (d1 < closestDist) { closestDist = d1; snapPoint = { x: pts[0], y: pts[1] }; snapType = 'endpoint'; }
-      
-      // Testar end point
-      let d2 = Math.hypot(pts[pts.length-2] - pos.x, pts[pts.length-1] - pos.y);
-      if (d2 < closestDist) { closestDist = d2; snapPoint = { x: pts[pts.length-2], y: pts[pts.length-1] }; snapType = 'endpoint'; }
-      
-      // Testar mid point (linha simples 2 pontos)
-      if (pts.length === 4) {
-        let mx = (pts[0] + pts[2]) / 2;
-        let my = (pts[1] + pts[3]) / 2;
-        let d3 = Math.hypot(mx - pos.x, my - pos.y);
-        if (d3 < closestDist) { closestDist = d3; snapPoint = { x: mx, y: my }; snapType = 'midpoint'; }
-      }
-    } else if (shape.getClassName() === 'Rect') {
-      const rx = shape.x(), ry = shape.y(), rw = shape.width(), rh = shape.height();
-      const corners = [
-        {x: rx, y: ry}, {x: rx + rw, y: ry},
-        {x: rx, y: ry + rh}, {x: rx + rw, y: ry + rh}
-      ];
-      corners.forEach(c => {
-        let d = Math.hypot(c.x - pos.x, c.y - pos.y);
-        if(d < closestDist) { closestDist = d; snapPoint = c; snapType = 'corner'; }
-      });
-    } else if (shape.getClassName() === 'Circle') {
-      const cx = shape.x(), cy = shape.y();
-      let d = Math.hypot(cx - pos.x, cy - pos.y);
-      if (d < closestDist) { closestDist = d; snapPoint = {x: cx, y: cy}; snapType = 'center'; }
-    }
-    });
-  });
-
-  if (snapPoint) {
-    return { point: snapPoint, type: snapType };
-  }
-  return { point: pos, type: null };
-}
-
 function getSmartSnapPoint(pos) {
   if (!pos) return { point: {x:0,y:0}, type: null };
 
@@ -344,6 +295,49 @@ function getSmartSnapPoint(pos) {
             y: cy + Math.sin(angle) * shape.radius()
           }, 'nearest', (state.snappingTolerance * 0.75) / state.scale);
         }
+      } else if (shape.getClassName() === 'Arc') {
+        // ── Snaps de Arco — completamente ausentes antes desta implementação ──
+        const cx = shape.x(), cy = shape.y();
+        const radius = shape.outerRadius ? shape.outerRadius() : (shape.radius ? shape.radius() : 0);
+        if (radius <= 0 || !Number.isFinite(radius)) return;
+        const startDeg = ((shape.rotation ? shape.rotation() : 0) % 360 + 360) % 360;
+        const sweepDeg = Math.max(0, Math.abs(shape.angle ? shape.angle() : 0));
+        if (sweepDeg <= 0) return;
+
+        if (isOsnapModeEnabled('center')) {
+          consider({ x: cx, y: cy }, 'center');
+        }
+        if (isOsnapModeEnabled('endpoint')) {
+          const startRad = startDeg * Math.PI / 180;
+          const endRad   = (startDeg + sweepDeg) * Math.PI / 180;
+          consider({ x: cx + Math.cos(startRad) * radius, y: cy + Math.sin(startRad) * radius }, 'endpoint');
+          consider({ x: cx + Math.cos(endRad)   * radius, y: cy + Math.sin(endRad)   * radius }, 'endpoint');
+        }
+        if (isOsnapModeEnabled('midpoint')) {
+          const midRad = (startDeg + sweepDeg / 2) * Math.PI / 180;
+          consider({ x: cx + Math.cos(midRad) * radius, y: cy + Math.sin(midRad) * radius }, 'midpoint');
+        }
+        if (isOsnapModeEnabled('quadrant')) {
+          [0, 90, 180, 270].forEach(angleDeg => {
+            const rel = ((angleDeg - startDeg) % 360 + 360) % 360;
+            if (rel <= sweepDeg + 0.001) {
+              const rad = angleDeg * Math.PI / 180;
+              consider({ x: cx + Math.cos(rad) * radius, y: cy + Math.sin(rad) * radius }, 'quadrant');
+            }
+          });
+        }
+        if (isOsnapModeEnabled('nearest')) {
+          const angle = Math.atan2(pos.y - cy, pos.x - cx);
+          const angleDeg = ((angle * 180 / Math.PI) % 360 + 360) % 360;
+          const rel = ((angleDeg - startDeg) % 360 + 360) % 360;
+          if (rel <= sweepDeg) {
+            consider(
+              { x: cx + Math.cos(angle) * radius, y: cy + Math.sin(angle) * radius },
+              'nearest',
+              (state.snappingTolerance * 0.75) / state.scale
+            );
+          }
+        }
       }
     });
 
@@ -359,7 +353,8 @@ function getSmartSnapPoint(pos) {
         }
       }
 
-      if (isOsnapModeEnabled('perpendicular') && state.drawing && state.startPoint && (state.tool === 'line' || state.tool === 'dim_linear')) {
+      if (isOsnapModeEnabled('perpendicular') && state.drawing && state.startPoint &&
+          (state.tool === 'line' || state.tool === 'polyline' || state.tool === 'spline' || state.tool === 'dim_linear')) {
         consider(getNearestPointOnSegment(state.startPoint, segments[i].a, segments[i].b), 'perpendicular');
       }
 
@@ -371,6 +366,97 @@ function getSmartSnapPoint(pos) {
         }
       }
     }
+
+    // ── Interseção: segmento × círculo/arco e círculo × círculo ──────────────
+    if (isOsnapModeEnabled('intersection')) {
+      const curvedShapes = shapes.filter(s => s.getClassName() === 'Circle' || s.getClassName() === 'Arc');
+      curvedShapes.forEach((curvedShape, ci) => {
+        const cls = curvedShape.getClassName();
+        const cx = curvedShape.x(), cy = curvedShape.y();
+        const radius = cls === 'Circle'
+          ? curvedShape.radius()
+          : (curvedShape.outerRadius ? curvedShape.outerRadius() : 0);
+        if (radius <= 0 || !Number.isFinite(radius)) return;
+
+        // Segmento de reta × círculo/arco
+        segments.forEach(seg => {
+          if (seg.shape === curvedShape) return;
+          getLineCircleIntersections(seg.a, seg.b, cx, cy, radius).forEach(hit => {
+            if (cls === 'Arc' && !isPointOnArcShape(hit, curvedShape, 1.5, 0.8)) return;
+            consider(hit, 'intersection');
+          });
+        });
+
+        // Círculo/arco × círculo/arco (cada par verificado apenas uma vez)
+        curvedShapes.forEach((other, oi) => {
+          if (oi <= ci) return;
+          const otherCls = other.getClassName();
+          const cx2 = other.x(), cy2 = other.y();
+          const r2 = otherCls === 'Circle'
+            ? other.radius()
+            : (other.outerRadius ? other.outerRadius() : 0);
+          if (r2 <= 0) return;
+          getCircleCircleIntersections(cx, cy, radius, cx2, cy2, r2).forEach(hit => {
+            if (cls      === 'Arc' && !isPointOnArcShape(hit, curvedShape, 1.5, 0.8)) return;
+            if (otherCls === 'Arc' && !isPointOnArcShape(hit, other,       1.5, 0.8)) return;
+            consider(hit, 'intersection');
+          });
+        });
+      });
+    }
+
+    // ── Snap Tangente: ao desenhar, snapa ao ponto de tangência em círculos/arcos ──
+    if (isOsnapModeEnabled('tangent') && state.drawing && state.startPoint) {
+      shapes.forEach(shape => {
+        const cls = shape.getClassName();
+        if (cls !== 'Circle' && cls !== 'Arc') return;
+        const cx = shape.x(), cy = shape.y();
+        const radius = cls === 'Circle'
+          ? shape.radius()
+          : (shape.outerRadius ? shape.outerRadius() : 0);
+        if (radius <= 0 || !Number.isFinite(radius)) return;
+
+        const dx = cx - state.startPoint.x;
+        const dy = cy - state.startPoint.y;
+        const d = Math.hypot(dx, dy);
+        if (d <= radius + 1e-6) return; // ponto de partida dentro do círculo
+
+        // Fórmula geométrica: ∠CPT = asin(r/d), |PT| = sqrt(d²−r²)
+        const theta = Math.atan2(dy, dx);
+        const alpha = Math.asin(Math.min(1, radius / d));
+        const pt = Math.sqrt(Math.max(0, d * d - radius * radius));
+
+        [-1, 1].forEach(sign => {
+          const dir = theta + sign * alpha;
+          const tx = state.startPoint.x + Math.cos(dir) * pt;
+          const ty = state.startPoint.y + Math.sin(dir) * pt;
+          if (cls === 'Arc' && !isPointOnArcShape({ x: tx, y: ty }, shape, 1.5, 1.0)) return;
+          consider({ x: tx, y: ty }, 'tangent');
+        });
+      });
+    }
+
+    // ── Snap Perpendicular em círculos/arcos ────────────────────────────────
+    if (isOsnapModeEnabled('perpendicular') && state.drawing && state.startPoint) {
+      shapes.forEach(shape => {
+        const cls = shape.getClassName();
+        if (cls !== 'Circle' && cls !== 'Arc') return;
+        const cx = shape.x(), cy = shape.y();
+        const radius = cls === 'Circle'
+          ? shape.radius()
+          : (shape.outerRadius ? shape.outerRadius() : 0);
+        if (radius <= 0) return;
+
+        // Pé da perpendicular: ponto onde a reta startPoint→centro corta a circunferência (lado próximo)
+        const angle = Math.atan2(cy - state.startPoint.y, cx - state.startPoint.x);
+        const perpPt = {
+          x: cx - Math.cos(angle) * radius,
+          y: cy - Math.sin(angle) * radius
+        };
+        if (cls === 'Arc' && !isPointOnArcShape(perpPt, shape, 1.5, 1.0)) return;
+        consider(perpPt, 'perpendicular');
+      });
+    }
   }
 
   return snapPoint ? { point: snapPoint, type: snapType } : { point: pos, type: null };
@@ -378,16 +464,17 @@ function getSmartSnapPoint(pos) {
 
 function getSnapLabel(type) {
   const labels = {
-    endpoint: 'PONTO FINAL',
-    corner: 'CANTO',
-    midpoint: 'MEIO',
-    center: 'CENTRO',
-    intersection: 'INTERSECAO',
-    nearest: 'PROXIMO',
+    endpoint:      'PONTO FINAL',
+    corner:        'CANTO',
+    midpoint:      'MEIO',
+    center:        'CENTRO',
+    intersection:  'INTERSECAO',
+    nearest:       'PROXIMO',
     perpendicular: 'PERPENDICULAR',
-    extension: 'EXTENSION',
-    grid: 'GRADE',
-    quadrant: 'QUADRANTE'
+    tangent:       'TANGENTE',
+    extension:     'EXTENSION',
+    grid:          'GRADE',
+    quadrant:      'QUADRANTE'
   };
   return labels[type] || '';
 }
