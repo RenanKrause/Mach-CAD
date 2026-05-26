@@ -1,3 +1,12 @@
+import { state, getThemeMode } from './cad-setup.js';
+import { CadCore } from '../dist/cad-core/cad-core.js';
+import { addLayer, setActiveLayer, getDefaultLayerColor, updateLayersUI } from './cad-layers.js';
+import { undoHistory, redoHistory, serializeDrawing, commitHistory } from './cad-history.js';
+import { clearSelection } from './cad-ui.js';
+import { clearGrips, updateGrips } from './cad-grips.js';
+import { updatePropertiesPanel } from './cad-properties.js';
+import { toggleOrtho, toggleOsnap, toggleGridSnap, applyTheme, toggleTheme } from './cad-bindings.js';
+import { askOffsetDistance } from './tool-offset.js';
 const commandInput = document.getElementById('command-input');
 const commandLog = document.getElementById('command-log');
 const undoBtn = document.getElementById('undo-btn');
@@ -5,7 +14,7 @@ const redoBtn = document.getElementById('redo-btn');
 const exportDxfBtn = document.getElementById('export-dxf-btn');
 const exportDxfNavBtn = document.getElementById('export-dxf-nav-btn');
 
-function normalizeCommand(value) {
+export function normalizeCommand(value) {
   if (typeof CadCore !== 'undefined') {
     return CadCore.normalizeCommand(value);
   }
@@ -17,7 +26,7 @@ function normalizeCommand(value) {
     .replace(/\s+/g, '');
 }
 
-function pushCommandLog(message) {
+export function pushCommandLog(message) {
   if (!commandLog) return;
   const line = document.createElement('div');
   line.textContent = message;
@@ -27,7 +36,7 @@ function pushCommandLog(message) {
   }
 }
 
-function activateToolByCommand(tool, label) {
+export function activateToolByCommand(tool, label) {
   const button = document.querySelector(`.tool-btn[data-tool="${tool}"]`);
   if (!button) return false;
   button.click();
@@ -35,12 +44,12 @@ function activateToolByCommand(tool, label) {
   return true;
 }
 
-function updateHistoryButtons() {
+export function updateHistoryButtons() {
   if (undoBtn) undoBtn.disabled = state.history.undoStack.length === 0;
   if (redoBtn) redoBtn.disabled = state.history.redoStack.length === 0;
 }
 
-function deleteSelectedShapes() {
+export function deleteSelectedShapes() {
   if (state.selectedShapes.length === 0) return false;
   const touchedLayers = new Set(state.selectedShapes.map(shape => shape.getLayer()).filter(Boolean));
   clearGrips();
@@ -53,7 +62,7 @@ function deleteSelectedShapes() {
   return true;
 }
 
-function addCommandLayer() {
+export function addCommandLayer() {
   const layer = addLayer(`Camada ${state.layers.length + 1}`, getDefaultLayerColor());
   setActiveLayer(layer.id);
   commitHistory();
@@ -211,7 +220,17 @@ async function saveDxfBlob(blob, filename) {
   return { saved: true, method: 'download' };
 }
 
-async function exportDrawingAsDxf() {
+export async function exportDrawingAsDxf() {
+  try {
+    return await _exportDrawingAsDxfImpl();
+  } catch (err) {
+    console.error('[cad-command] Falha inesperada ao exportar DXF:', err);
+    pushCommandLog('Erro inesperado ao exportar DXF');
+    return false;
+  }
+}
+
+async function _exportDrawingAsDxfImpl() {
   if (!Array.isArray(state.layers) || state.layers.length === 0) {
     pushCommandLog('DXF sem camadas para exportar');
     return false;
@@ -241,7 +260,7 @@ async function exportDrawingAsDxf() {
     layer.konvaLayer.getChildren().forEach(shape => {
       if (!shape || shape === state.tempShape || shape === state.tempLine || shape === state.selectionWindow.rect) return;
       if (shape.getAttr && shape.getAttr('isDimension')) return;
-
+      try {
       const manual = shape.getAttr && shape.getAttr('manualStroke');
       const color = manual ? toDxfColorNumber(manual) : layerColor;
       const cls = shape.getClassName ? shape.getClassName() : '';
@@ -306,6 +325,9 @@ async function exportDrawingAsDxf() {
         expandBounds(cx - radius, cy - radius); expandBounds(cx + radius, cy + radius);
         dxfAddArc(entities, layerName, color, cx, cy, radius, dxfStart, dxfEnd);
         entityCount += 1;
+      }
+      } catch (shapeErr) {
+        console.warn('[cad-command] DXF: forma ignorada por erro:', shapeErr);
       }
     });
   });
@@ -422,7 +444,7 @@ async function exportDrawingAsDxf() {
   return true;
 }
 
-function runCadCommand(rawCommand) {
+export function runCadCommand(rawCommand) {
   const rawText = (rawCommand || '').trim();
   if (!rawText) return;
 

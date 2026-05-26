@@ -1,3 +1,8 @@
+import { state } from './cad-setup.js';
+import { getLayerForShape, applyLayerStyle, isLayerEditable, setShapeLayer, setShapeStroke, getShapeLayerStroke } from './cad-layers.js';
+import { summarizeShapeWithCore, shapePointsToCore } from './cad-core-adapter.js';
+import { commitHistory } from './cad-history.js';
+import { updateGrips } from './cad-grips.js';
 const propertiesCount = document.getElementById('properties-count');
 const propertiesBody = document.getElementById('properties-body');
 
@@ -221,7 +226,7 @@ function addMultiShapeProperties() {
   createPropRow('COR MAN.', colorInput);
 }
 
-function updatePropertiesPanel() {
+export function updatePropertiesPanel() {
   if (!propertiesBody || !propertiesCount) return;
   propertiesBody.innerHTML = '';
   propertiesCount.textContent = `${state.selectedShapes.length} SEL`;

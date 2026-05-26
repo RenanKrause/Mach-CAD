@@ -1,0 +1,372 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Mach CAD</title>
+  <script>
+    try {
+      document.documentElement.dataset.theme = localStorage.getItem('cad-theme') || 'dark';
+    } catch (error) {
+      document.documentElement.dataset.theme = 'dark';
+    }
+  </script>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500;600;700&family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+  <script type="module" crossorigin src="/assets/index-DFZnNEwT.js"></script>
+  <link rel="stylesheet" crossorigin href="/assets/index-KjNRG-j7.css">
+</head>
+<body>
+
+  <!-- Industrial Header Segmented -->
+  <header class="industrial-header">
+    <div class="segment">
+      <div class="label">STATUS</div>
+      <div class="value" style="color: var(--accent); font-size:12px;" id="tool-status">SEL</div>
+    </div>
+    
+    <div class="segment">
+      <div class="label">FERRAMENTAS DE DESENHO</div>
+      <div class="value tools-group">
+
+        <!-- SELECT -->
+        <button class="tool-btn active" data-tool="select" title="Selecionar">
+          <svg width="18" height="18" viewBox="0 0 18 18" fill="none">
+            <path d="M3 2 L3 14 L6.5 10.5 L9 15.5 L11 14.5 L8.5 9.5 L13 9.5 Z" stroke="currentColor" stroke-width="1.2" fill="none" stroke-linejoin="round"/>
+          </svg>
+          <span>SEL</span>
+        </button>
+
+        <!-- LINE -->
+        <button class="tool-btn" data-tool="line" title="Linha">
+          <svg width="18" height="18" viewBox="0 0 18 18" fill="none">
+            <circle cx="3" cy="15" r="1.5" fill="currentColor"/>
+            <circle cx="15" cy="3" r="1.5" fill="currentColor"/>
+            <line x1="3" y1="15" x2="15" y2="3" stroke="currentColor" stroke-width="1.4"/>
+          </svg>
+          <span>LIN</span>
+        </button>
+
+        <!-- POLYLINE -->
+        <button class="tool-btn" data-tool="polyline" title="Polilinha">
+          <svg width="18" height="18" viewBox="0 0 18 18" fill="none">
+            <circle cx="2.5" cy="15" r="1.5" fill="currentColor"/>
+            <circle cx="8" cy="5" r="1.5" fill="currentColor"/>
+            <circle cx="13" cy="11" r="1.5" fill="currentColor"/>
+            <circle cx="16" cy="3" r="1.5" fill="currentColor"/>
+            <polyline points="2.5,15 8,5 13,11 16,3" stroke="currentColor" stroke-width="1.4" fill="none"/>
+          </svg>
+          <span>PLI</span>
+        </button>
+
+        <!-- SPLINE -->
+        <button class="tool-btn" data-tool="spline" title="Spline">
+          <svg width="18" height="18" viewBox="0 0 18 18" fill="none">
+            <circle cx="2" cy="14" r="1.5" fill="currentColor"/>
+            <circle cx="7" cy="4" r="1.5" fill="currentColor"/>
+            <circle cx="12" cy="13" r="1.5" fill="currentColor"/>
+            <circle cx="16.5" cy="5" r="1.5" fill="currentColor"/>
+            <path d="M2,14 C4,4 10,14 16.5,5" stroke="currentColor" stroke-width="1.4" fill="none"/>
+          </svg>
+          <span>SPL</span>
+        </button>
+
+        <!-- RECT -->
+        <button class="tool-btn" data-tool="rect" title="Retângulo">
+          <svg width="18" height="18" viewBox="0 0 18 18" fill="none">
+            <rect x="2.5" y="4.5" width="13" height="9" rx="0" stroke="currentColor" stroke-width="1.4"/>
+            <circle cx="2.5" cy="4.5" r="1.2" fill="currentColor"/>
+            <circle cx="15.5" cy="13.5" r="1.2" fill="currentColor"/>
+          </svg>
+          <span>RET</span>
+        </button>
+
+        <!-- CIRCLE -->
+        <button class="tool-btn" data-tool="circle" title="Círculo">
+          <svg width="18" height="18" viewBox="0 0 18 18" fill="none">
+            <circle cx="9" cy="9" r="6.5" stroke="currentColor" stroke-width="1.4"/>
+            <line x1="9" y1="9" x2="14.5" y2="9" stroke="currentColor" stroke-width="1.2" stroke-dasharray="2,1.5"/>
+            <circle cx="9" cy="9" r="1.2" fill="currentColor"/>
+          </svg>
+          <span>CIR</span>
+        </button>
+
+        <!-- ARC -->
+        <button class="tool-btn" data-tool="arc" title="Arco">
+          <svg width="18" height="18" viewBox="0 0 18 18" fill="none">
+            <path d="M3 14.5 A 8 8 0 0 1 15 5" stroke="currentColor" stroke-width="1.4" fill="none"/>
+            <circle cx="3" cy="14.5" r="1.5" fill="currentColor"/>
+            <circle cx="15" cy="5" r="1.5" fill="currentColor"/>
+          </svg>
+          <span>ARC</span>
+        </button>
+
+      </div>
+    </div>
+
+    <div class="segment">
+      <div class="label">MODIFICADORES</div>
+      <div class="value tools-group">
+
+        <!-- JOIN -->
+        <button class="tool-btn" data-tool="join" title="Unir">
+          <svg width="18" height="18" viewBox="0 0 18 18" fill="none">
+            <line x1="2" y1="15" x2="9" y2="9" stroke="currentColor" stroke-width="1.4"/>
+            <line x1="9" y1="9" x2="16" y2="3" stroke="currentColor" stroke-width="1.4"/>
+            <circle cx="9" cy="9" r="2" stroke="currentColor" stroke-width="1.2" fill="var(--bg)"/>
+          </svg>
+          <span>UNI</span>
+        </button>
+
+        <!-- TRIM -->
+        <button class="tool-btn" data-tool="trim" title="Aparar">
+          <svg width="18" height="18" viewBox="0 0 18 18" fill="none">
+            <line x1="9" y1="2" x2="9" y2="16" stroke="currentColor" stroke-width="1.2" stroke-dasharray="2,1.5"/>
+            <line x1="2" y1="9" x2="7" y2="9" stroke="currentColor" stroke-width="1.5"/>
+            <line x1="11" y1="9" x2="16" y2="9" stroke="currentColor" stroke-width="1.5" stroke-dasharray="2,1.5" opacity="0.4"/>
+            <path d="M7 7 L9 9 L7 11" stroke="currentColor" stroke-width="1.2" fill="none"/>
+          </svg>
+          <span>APR</span>
+        </button>
+
+        <button class="tool-btn" data-tool="offset" title="Afastar">
+          <svg width="18" height="18" viewBox="0 0 18 18" fill="none">
+            <line x1="3" y1="13" x2="13" y2="3" stroke="currentColor" stroke-width="1.4"/>
+            <line x1="5" y1="16" x2="16" y2="5" stroke="currentColor" stroke-width="1.1" stroke-dasharray="2,1.5"/>
+            <path d="M12 12 L16 12 M14 10 L16 12 L14 14" stroke="currentColor" stroke-width="1.1" fill="none"/>
+          </svg>
+          <span>AFT</span>
+        </button>
+
+      </div>
+    </div>
+
+    <div class="segment">
+      <div class="label">EDIÇÃO</div>
+      <div class="value tools-group">
+
+        <!-- MOVE -->
+        <button class="tool-btn" data-tool="move" title="Mover">
+          <svg width="18" height="18" viewBox="0 0 18 18" fill="none">
+            <path d="M9 2 L7 5 L9 4 L9 14 L7 13 L9 16 L11 13 L9 14 L9 4 L11 5 Z" stroke="currentColor" stroke-width="1.1" fill="none" stroke-linejoin="round"/>
+            <path d="M2 9 L5 7 L4 9 L14 9 L13 7 L16 9 L13 11 L14 9 L4 9 L5 11 Z" stroke="currentColor" stroke-width="1.1" fill="none" stroke-linejoin="round"/>
+          </svg>
+          <span>MVR</span>
+        </button>
+
+        <!-- COPY -->
+        <button class="tool-btn" data-tool="copy" title="Copiar">
+          <svg width="18" height="18" viewBox="0 0 18 18" fill="none">
+            <rect x="2" y="6" width="9" height="9" rx="0" stroke="currentColor" stroke-width="1.3" fill="var(--bg)"/>
+            <rect x="7" y="3" width="9" height="9" rx="0" stroke="currentColor" stroke-width="1.3" fill="var(--surface)" opacity="0.9"/>
+          </svg>
+          <span>COP</span>
+        </button>
+
+        <!-- ROTATE -->
+        <button class="tool-btn" data-tool="rotate" title="Rotacionar">
+          <svg width="18" height="18" viewBox="0 0 18 18" fill="none">
+            <path d="M14.5 9 A 5.5 5.5 0 1 1 11 3.5" stroke="currentColor" stroke-width="1.4" fill="none"/>
+            <path d="M11 3.5 L15 2 L15.5 6" stroke="currentColor" stroke-width="1.4" fill="none" stroke-linejoin="round"/>
+          </svg>
+          <span>ROT</span>
+        </button>
+
+        <!-- SCALE -->
+        <button class="tool-btn" data-tool="scale" title="Escala">
+          <svg width="18" height="18" viewBox="0 0 18 18" fill="none">
+            <rect x="7" y="7" width="8" height="8" stroke="currentColor" stroke-width="1.4" fill="none"/>
+            <rect x="3" y="3" width="5" height="5" stroke="currentColor" stroke-width="1.1" fill="none"/>
+            <line x1="8" y1="8" x2="3" y2="3" stroke="currentColor" stroke-width="1" stroke-dasharray="1.5,1"/>
+          </svg>
+          <span>ESC</span>
+        </button>
+
+        <!-- MIRROR -->
+        <button class="tool-btn" data-tool="mirror" title="Espelhar">
+          <svg width="18" height="18" viewBox="0 0 18 18" fill="none">
+            <line x1="9" y1="2" x2="9" y2="16" stroke="currentColor" stroke-width="1" stroke-dasharray="2,1.5"/>
+            <path d="M2 5 L7 9 L2 13 Z" stroke="currentColor" stroke-width="1.3" fill="none"/>
+            <path d="M16 5 L11 9 L16 13 Z" stroke="currentColor" stroke-width="1.3" fill="none" opacity="0.5"/>
+          </svg>
+          <span>ESP</span>
+        </button>
+
+      </div>
+    </div>
+
+    <div class="segment">
+      <div class="label">INSPEÇÃO</div>
+      <div class="value tools-group">
+
+        <!-- DIST -->
+        <button class="tool-btn" data-tool="measure_dist" title="Medir Distância">
+          <svg width="18" height="18" viewBox="0 0 18 18" fill="none">
+            <line x1="3" y1="14" x2="15" y2="4" stroke="currentColor" stroke-width="1.4"/>
+            <line x1="3" y1="11" x2="3" y2="16" stroke="currentColor" stroke-width="1.3"/>
+            <line x1="15" y1="2" x2="15" y2="7" stroke="currentColor" stroke-width="1.3"/>
+            <path d="M3 13 L7 13" stroke="currentColor" stroke-width="1" stroke-dasharray="1.5,1"/>
+          </svg>
+          <span>DST</span>
+        </button>
+
+        <!-- ANGLE -->
+        <button class="tool-btn" data-tool="measure_angle" title="Medir Ângulo">
+          <svg width="18" height="18" viewBox="0 0 18 18" fill="none">
+            <line x1="3" y1="15" x2="15" y2="15" stroke="currentColor" stroke-width="1.4"/>
+            <line x1="3" y1="15" x2="12" y2="4" stroke="currentColor" stroke-width="1.4"/>
+            <path d="M7.5 15 A 4.5 4.5 0 0 0 5.2 11" stroke="currentColor" stroke-width="1.1" fill="none"/>
+          </svg>
+          <span>ANG</span>
+        </button>
+
+        <!-- DIMENSION -->
+        <button class="tool-btn" data-tool="dim_linear" title="Cota Linear">
+          <svg width="18" height="18" viewBox="0 0 18 18" fill="none">
+            <line x1="3" y1="13" x2="15" y2="13" stroke="currentColor" stroke-width="1.2"/>
+            <line x1="3" y1="5" x2="3" y2="15" stroke="currentColor" stroke-width="1"/>
+            <line x1="15" y1="5" x2="15" y2="15" stroke="currentColor" stroke-width="1"/>
+            <path d="M5 11 L3 13 L5 15" stroke="currentColor" stroke-width="1" fill="none"/>
+            <path d="M13 11 L15 13 L13 15" stroke="currentColor" stroke-width="1" fill="none"/>
+          </svg>
+          <span>COT</span>
+        </button>
+
+      </div>
+    </div>
+
+    <div class="segment">
+      <div class="label">MODOS</div>
+      <div class="value tools-group">
+
+        <!-- ORTHO -->
+        <button class="tool-btn toggle-btn" id="btn-ortho" title="Modo Orto (F8)">
+          <svg width="18" height="18" viewBox="0 0 18 18" fill="none">
+            <line x1="3" y1="9" x2="15" y2="9" stroke="currentColor" stroke-width="1.4"/>
+            <line x1="9" y1="3" x2="9" y2="15" stroke="currentColor" stroke-width="1.4"/>
+            <rect x="6.5" y="6.5" width="5" height="5" stroke="currentColor" stroke-width="1" fill="none"/>
+          </svg>
+          <span>F8</span>
+        </button>
+
+        <!-- OSNAP -->
+        <button class="tool-btn toggle-btn on" id="btn-osnap" title="Captura de Objeto (F3)">
+          <svg width="18" height="18" viewBox="0 0 18 18" fill="none">
+            <circle cx="9" cy="9" r="5.5" stroke="currentColor" stroke-width="1.3"/>
+            <line x1="9" y1="2" x2="9" y2="5" stroke="currentColor" stroke-width="1.3"/>
+            <line x1="9" y1="13" x2="9" y2="16" stroke="currentColor" stroke-width="1.3"/>
+            <line x1="2" y1="9" x2="5" y2="9" stroke="currentColor" stroke-width="1.3"/>
+            <line x1="13" y1="9" x2="16" y2="9" stroke="currentColor" stroke-width="1.3"/>
+            <circle cx="9" cy="9" r="1.5" fill="currentColor"/>
+          </svg>
+          <span>F3</span>
+        </button>
+
+        <button class="tool-btn toggle-btn" id="btn-osnap-menu" title="Configurar Object Snap">
+          <svg width="18" height="18" viewBox="0 0 18 18" fill="none">
+            <path d="M3 6 L9 12 L15 6" stroke="currentColor" stroke-width="1.4" fill="none" stroke-linecap="square"/>
+          </svg>
+          <span>OS</span>
+        </button>
+
+        <!-- GRID SNAP -->
+        <button class="tool-btn toggle-btn" id="btn-grid" title="Captura de Grade (F9)">
+          <svg width="18" height="18" viewBox="0 0 18 18" fill="none">
+            <path d="M4 2 V16 M9 2 V16 M14 2 V16 M2 4 H16 M2 9 H16 M2 14 H16" stroke="currentColor" stroke-width="1"/>
+            <rect x="7" y="7" width="4" height="4" stroke="currentColor" stroke-width="1.2"/>
+          </svg>
+          <span>F9</span>
+        </button>
+
+        <!-- THEME -->
+        <button class="tool-btn toggle-btn" id="btn-theme" title="Alternar tema claro/escuro">
+          <svg width="18" height="18" viewBox="0 0 18 18" fill="none">
+            <rect x="3" y="3" width="12" height="12" stroke="currentColor" stroke-width="1.2"/>
+            <path d="M6 6 H12 M6 9 H12 M6 12 H10" stroke="currentColor" stroke-width="1.1"/>
+          </svg>
+          <span id="theme-label">DARK</span>
+        </button>
+
+      </div>
+    </div>
+
+    <div class="segment cta-segment">
+      <div class="label">COORDENADAS (MM)</div>
+      <div class="value mono cta-value-row">
+        <span id="coords-display">X:0.00 Y:0.00</span>
+        <button type="button" id="export-dxf-nav-btn" class="export-dxf-nav-btn" title="Exportar desenho em DXF">EXPORTAR DXF</button>
+      </div>
+    </div>
+  </header>
+
+  <!-- Blueprint Frame -->
+  <div class="blueprint-frame">
+    <!-- Corner marks -->
+    <div class="corner-marks">
+      <span class="cm-tl"></span><span class="cm-tr"></span>
+      <span class="cm-bl"></span><span class="cm-br"></span>
+    </div>
+    
+    <div id="cad-container"></div>
+  </div>
+
+  <!-- Layers Panel -->
+  <div class="industrial-panel layers-panel">
+    <div class="panel-header">
+      <span class="label">CAMADAS</span>
+      <button id="add-layer-btn">+ NOVA</button>
+    </div>
+    <ul id="layers-list"></ul>
+  </div>
+
+  <div id="osnap-menu" class="osnap-menu hidden"></div>
+
+  <!-- Properties Panel -->
+  <div class="industrial-panel properties-panel">
+    <div class="panel-header">
+      <span class="label">PROPRIEDADES</span>
+      <span class="panel-code" id="properties-count">0 SEL</span>
+    </div>
+    <div id="properties-body" class="properties-body"></div>
+  </div>
+
+  <!-- Dynamic Input -->
+  <div id="dynamic-input-container" class="hidden">
+    <div class="label">ENTRADA</div>
+    <div class="input-wrapper">
+      <input type="text" id="dynamic-input" placeholder="0.00">
+      <input type="text" id="dynamic-input-2" class="hidden" placeholder="0.00">
+      <span class="unit">MM</span>
+    </div>
+  </div>
+
+  <!-- Command Line -->
+  <div class="command-line-panel">
+    <div class="command-log" id="command-log">
+      <div>COMANDO pronto</div>
+    </div>
+    <div class="command-entry">
+      <span>CMD</span>
+      <input type="text" id="command-input" autocomplete="off" spellcheck="false" placeholder="Digite um comando">
+      <button type="button" id="export-dxf-btn" title="Exportar DXF">DXF</button>
+      <button type="button" id="undo-btn" title="Desfazer (Ctrl+Z)">DESF</button>
+      <button type="button" id="redo-btn" title="Refazer (Ctrl+Y)">REF</button>
+    </div>
+  </div>
+
+  <!-- Measure Tooltip -->
+  <div id="measure-tooltip" class="measure-tooltip hidden"></div>
+
+  <!-- Edit Params Modal -->
+  <div id="edit-modal" class="edit-modal hidden">
+    <div class="label" id="edit-modal-title">ROTACIONAR</div>
+    <div id="edit-modal-body"></div>
+    <div class="edit-modal-actions">
+      <button id="edit-modal-ok">APLICAR</button>
+      <button id="edit-modal-cancel">CANCELAR</button>
+    </div>
+  </div>
+
+</body>
+</html>

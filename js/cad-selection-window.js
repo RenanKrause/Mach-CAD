@@ -1,8 +1,10 @@
+import Konva from 'konva';
+import { state, uiLayer } from './cad-setup.js';
+import { getCadShapes, getShapeBounds, boundsInside, boundsIntersects } from './cad-geometry.js';
+import { clearSelection, selectShape } from './cad-ui.js';
 ﻿// 6. Eventos Principais do Stage
-let isPanning = false;
-let lastPointerPos = {x: 0, y: 0};
 
-function startSelectionWindow(pos) {
+export function startSelectionWindow(pos) {
   state.selectionWindow.active = false;
   state.selectionWindow.start = pos;
   state.selectionWindow.mode = 'cross';
@@ -22,7 +24,7 @@ function startSelectionWindow(pos) {
   uiLayer.batchDraw();
 }
 
-function updateSelectionWindow(pos) {
+export function updateSelectionWindow(pos) {
   if (!state.selectionWindow.start || !state.selectionWindow.rect) return;
   const start = state.selectionWindow.start;
   const dx = pos.x - start.x;
@@ -38,7 +40,7 @@ function updateSelectionWindow(pos) {
   uiLayer.batchDraw();
 }
 
-function finishSelectionWindow(multi = false) {
+export function finishSelectionWindow(multi = false) {
   const rect = state.selectionWindow.rect;
   const start = state.selectionWindow.start;
   if (!rect || !start) return false;

@@ -1,5 +1,11 @@
-﻿// 2. Gerenciamento de Camadas (Layers)
-function addLayer(name, color) {
+﻿import Konva from 'konva';
+import { state, stage, uiLayer, layersList } from './cad-setup.js';
+import { updatePropertiesPanel } from './cad-properties.js';
+import { updateGrips } from './cad-grips.js';
+import { commitHistory } from './cad-history.js';
+
+// 2. Gerenciamento de Camadas (Layers)
+export function addLayer(name, color) {
   const kLayer = new Konva.Layer();
   stage.add(kLayer);
   uiLayer.moveToTop();
@@ -16,50 +22,50 @@ function addLayer(name, color) {
   return layerObj;
 }
 
-function getActiveLayer() {
+export function getActiveLayer() {
   const layer = state.layers.find(l => l.id === state.activeLayerId);
   return layer ? layer.konvaLayer : null;
 }
 
-function getActiveLayerColor() {
+export function getActiveLayerColor() {
   const layer = state.layers.find(l => l.id === state.activeLayerId);
   return layer ? layer.color : '#ffffff';
 }
 
-function getActiveLayerObj() {
+export function getActiveLayerObj() {
   return getLayerById(state.activeLayerId);
 }
 
-function getLayerById(layerId) {
+export function getLayerById(layerId) {
   return state.layers.find(l => l.id === layerId);
 }
 
-function isLayerEditable(layer) {
+export function isLayerEditable(layer) {
   return !!layer && layer.visible && !layer.locked;
 }
 
-function getLayerForShape(shape) {
+export function getLayerForShape(shape) {
   return getLayerById(shape.getAttr('layerId')) || state.layers.find(layer => layer.konvaLayer === shape.getLayer());
 }
 
-function getDefaultLayerColor() {
+export function getDefaultLayerColor() {
   const acadPalette = ['#ff0000', '#ffff00', '#00ff00', '#00ffff', '#0000ff', '#ff00ff', '#ffffff'];
   const index = Math.max(0, state.layers.length) % acadPalette.length;
   return acadPalette[index];
 }
 
-function isShapeLayerEditable(shape) {
+export function isShapeLayerEditable(shape) {
   return isLayerEditable(getLayerForShape(shape));
 }
 
-function getShapeLayerStroke(shape, layer) {
+export function getShapeLayerStroke(shape, layer) {
   if (shape.getAttr('colorMode') === 'manual' && shape.getAttr('manualStroke')) {
     return shape.getAttr('manualStroke');
   }
   return layer.color;
 }
 
-function setShapeStroke(shape, color) {
+export function setShapeStroke(shape, color) {
   if (!shape) return;
   if (shape.getAttr('isDimension') && shape.getChildren) {
     shape.getChildren().forEach(child => {
@@ -73,7 +79,7 @@ function setShapeStroke(shape, color) {
   if (shape.stroke) shape.stroke(color);
 }
 
-function applyLayerStyle(shape, layer) {
+export function applyLayerStyle(shape, layer) {
   if (!shape || !layer) return;
   shape.setAttr('layerId', layer.id);
   const strokeColor = getShapeLayerStroke(shape, layer);
@@ -86,7 +92,7 @@ function applyLayerStyle(shape, layer) {
   }
 }
 
-function setShapeLayer(shape, layerId) {
+export function setShapeLayer(shape, layerId) {
   const targetLayer = getLayerById(layerId);
   if (!shape || !isLayerEditable(targetLayer) || shape === state.tempShape || shape === state.tempLine) return;
 
@@ -98,7 +104,7 @@ function setShapeLayer(shape, layerId) {
   targetLayer.konvaLayer.batchDraw();
 }
 
-function moveSelectedToLayer(layerId) {
+export function moveSelectedToLayer(layerId) {
   if (state.selectedShapes.length === 0) return;
   state.selectedShapes.forEach(shape => setShapeLayer(shape, layerId));
   updateLayersUI();
@@ -107,14 +113,14 @@ function moveSelectedToLayer(layerId) {
   if (typeof commitHistory === 'function') commitHistory();
 }
 
-function setActiveLayer(layerId) {
+export function setActiveLayer(layerId) {
   const layer = getLayerById(layerId);
   if (!isLayerEditable(layer)) return;
   state.activeLayerId = layerId;
   updateLayersUI();
 }
 
-function syncLayerState(layer) {
+export function syncLayerState(layer) {
   layer.konvaLayer.visible(layer.visible);
   layer.konvaLayer.listening(layer.visible && !layer.locked);
   if (!isLayerEditable(layer) && layer.id === state.activeLayerId) {
@@ -134,12 +140,12 @@ function syncLayerState(layer) {
   if (typeof updateGrips === 'function') updateGrips();
 }
 
-function renameLayer(layer) {
+export function renameLayer(layer) {
   state.renamingLayerId = layer.id;
   updateLayersUI();
 }
 
-function commitLayerRename(layer, nextName) {
+export function commitLayerRename(layer, nextName) {
   const cleaned = (nextName || '').trim();
   if (cleaned) {
     layer.name = cleaned.slice(0, 24);
@@ -150,12 +156,12 @@ function commitLayerRename(layer, nextName) {
   if (typeof commitHistory === 'function') commitHistory();
 }
 
-function cancelLayerRename() {
+export function cancelLayerRename() {
   state.renamingLayerId = null;
   updateLayersUI();
 }
 
-function deleteLayer(layer) {
+export function deleteLayer(layer) {
   if (state.layers.length <= 1) return;
   if (layer.konvaLayer.getChildren().length > 0 && !window.confirm('Excluir camada e todas as entidades?')) return;
 
@@ -176,7 +182,7 @@ function deleteLayer(layer) {
   if (typeof commitHistory === 'function') commitHistory();
 }
 
-function updateLayersUI() {
+export function updateLayersUI() {
   layersList.innerHTML = '';
   state.layers.forEach(layer => {
     const li = document.createElement('li');

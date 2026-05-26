@@ -1,5 +1,9 @@
+import { state, editModal, editModalTitle, editModalBody, editModalOk, editModalCancel } from './cad-setup.js';
+import { isShapeLayerEditable, setShapeStroke, getShapeLayerStroke, getLayerForShape, updateLayersUI } from './cad-layers.js';
+import { updatePropertiesPanel } from './cad-properties.js';
+import { updateGrips } from './cad-grips.js';
 ﻿// LÃ³gica de SeleÃ§Ã£o
-function selectShape(shape, multi = false) {
+export function selectShape(shape, multi = false) {
   if (!shape || !isShapeLayerEditable(shape)) return;
   if (!multi) clearSelection();
   if (!shape.hasSelection) {
@@ -13,7 +17,7 @@ function selectShape(shape, multi = false) {
   if (typeof updateGrips === 'function') updateGrips();
 }
 
-function clearSelection() {
+export function clearSelection() {
   state.selectedShapes.forEach(shape => {
     if (shape && shape.hasSelection) {
       setShapeStroke(shape, shape.originalStroke);
@@ -27,7 +31,7 @@ function clearSelection() {
 }
 
 // ---- EDIT MODAL UTILS ----
-function showEditModal(title, bodyHTML, onApply) {
+export function showEditModal(title, bodyHTML, onApply) {
   editModalTitle.textContent = title;
   editModalBody.innerHTML = bodyHTML;
   editModal.classList.remove('hidden');

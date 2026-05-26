@@ -1,11 +1,14 @@
+import Konva from 'konva';
+import { state } from './cad-setup.js';
+import { getActiveLayer, applyLayerStyle, getActiveLayerObj } from './cad-layers.js';
 ﻿// MOVE: clone posÃ§Ãµes originais para usar no drag
-let moveState = {
+export let moveState = {
   dragging: false,
   startPos: null,
   originalPositions: []
 };
 
-function getShapeBoundingCenter(shape) {
+export function getShapeBoundingCenter(shape) {
   const className = shape.getClassName();
   if (className === 'Circle') return { x: shape.x(), y: shape.y() };
   if (className === 'Rect') return { x: shape.x() + shape.width() / 2, y: shape.y() + shape.height() / 2 };
@@ -16,7 +19,7 @@ function getShapeBoundingCenter(shape) {
   return { x: shape.x(), y: shape.y() };
 }
 
-function cloneShapeData(shape) {
+export function cloneShapeData(shape) {
   const cls = shape.getClassName();
   if (cls === 'Line') return { type: 'Line', points: [...shape.points()] };
   if (cls === 'Rect') return { type: 'Rect', x: shape.x(), y: shape.y(), width: shape.width(), height: shape.height() };
@@ -25,7 +28,7 @@ function cloneShapeData(shape) {
   return {};
 }
 
-function applyDelta(shape, dx, dy) {
+export function applyDelta(shape, dx, dy) {
   const cls = shape.getClassName();
   if (cls === 'Line') {
     const pts = shape.points();
@@ -38,7 +41,7 @@ function applyDelta(shape, dx, dy) {
 }
 
 // ROTATE uma shape em torno do seu centro
-function rotateShape(shape, angleDeg) {
+export function rotateShape(shape, angleDeg) {
   const rad = angleDeg * Math.PI / 180;
   const cls = shape.getClassName();
   if (cls === 'Line') {
@@ -60,7 +63,7 @@ function rotateShape(shape, angleDeg) {
 }
 
 // SCALE uma shape em torno do seu centro
-function scaleShape(shape, factor) {
+export function scaleShape(shape, factor) {
   if (factor <= 0) return;
   const cls = shape.getClassName();
   if (cls === 'Circle') {
@@ -88,7 +91,7 @@ function scaleShape(shape, factor) {
 }
 
 // MIRROR uma shape
-function mirrorShape(shape, axis) {
+export function mirrorShape(shape, axis) {
   const cls = shape.getClassName();
   if (cls === 'Line') {
     const pts = shape.points();
@@ -113,7 +116,7 @@ function mirrorShape(shape, axis) {
 }
 
 // COPY: clonar a shape
-function copyShape(shape) {
+export function copyShape(shape) {
   const layer = getActiveLayer();
   if (!layer) return null;
   const clone = shape.clone();
@@ -129,7 +132,7 @@ function copyShape(shape) {
   return clone;
 }
 
-function createLinearDimension(p1, p2, offsetPoint, layer, color, previewGroup) {
+export function createLinearDimension(p1, p2, offsetPoint, layer, color, previewGroup) {
   const group = previewGroup || new Konva.Group({ listening: false });
   group.destroyChildren();
   group.setAttr('isDimension', true);

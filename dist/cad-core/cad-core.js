@@ -1,5 +1,4 @@
-"use strict";
-var CadCore;
+export var CadCore;
 (function (CadCore) {
     CadCore.version = '0.1.0';
     CadCore.commandDefinitions = [
@@ -187,5 +186,4 @@ var CadCore;
     }
     CadCore.upsertEntity = upsertEntity;
 })(CadCore || (CadCore = {}));
-globalThis.CadCore = CadCore;
 //# sourceMappingURL=cad-core.js.map

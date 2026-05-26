@@ -1,4 +1,6 @@
-function ensureShapeId(shape) {
+import { CadCore } from '../dist/cad-core/cad-core.js';
+import { getLayerForShape } from './cad-layers.js';
+export function ensureShapeId(shape) {
   if (!shape) return '';
   let id = shape.getAttr('entityId');
   if (!id) {
@@ -8,7 +10,7 @@ function ensureShapeId(shape) {
   return id;
 }
 
-function getShapeEntityType(shape) {
+export function getShapeEntityType(shape) {
   if (shape.getAttr('isDimension')) return 'dimension';
 
   const type = shape.getClassName();
@@ -22,7 +24,7 @@ function getShapeEntityType(shape) {
   return 'line';
 }
 
-function shapePointsToCore(points) {
+export function shapePointsToCore(points) {
   const result = [];
   for (let index = 0; index < points.length; index += 2) {
     result.push({ x: points[index], y: points[index + 1] });
@@ -30,7 +32,7 @@ function shapePointsToCore(points) {
   return result;
 }
 
-function shapeToCoreEntity(shape) {
+export function shapeToCoreEntity(shape) {
   if (!shape || typeof CadCore === 'undefined') return null;
 
   const layer = getLayerForShape(shape);
@@ -97,7 +99,7 @@ function shapeToCoreEntity(shape) {
   return null;
 }
 
-function summarizeShapeWithCore(shape) {
+export function summarizeShapeWithCore(shape) {
   const entity = shapeToCoreEntity(shape);
   if (!entity || typeof CadCore === 'undefined') return null;
   return CadCore.summarizeEntity(entity);

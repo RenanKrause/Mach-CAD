@@ -1,16 +1,18 @@
+import { state, stage, coordsDisplay } from './cad-setup.js';
+import { getLineCircleIntersections, getCircleCircleIntersections, isPointOnArcShape } from './tool-geometry.js';
 ﻿// 4. Utilidades
-function getRelativePointerPosition() {
+export function getRelativePointerPosition() {
   const transform = stage.getAbsoluteTransform().copy();
   transform.invert();
   const pos = stage.getPointerPosition();
   return transform.point(pos);
 }
 
-function updateCoords(pos) {
+export function updateCoords(pos) {
   coordsDisplay.textContent = `X: ${pos.x.toFixed(2)} mm, Y: ${pos.y.toFixed(2)} mm`;
 }
 
-function getCadShapes({ includeLocked = true } = {}) {
+export function getCadShapes({ includeLocked = true } = {}) {
   const shapes = [];
   state.layers.forEach(layer => {
     if (!layer.visible) return;
@@ -24,7 +26,7 @@ function getCadShapes({ includeLocked = true } = {}) {
   return shapes;
 }
 
-function getShapeSegments(shape) {
+export function getShapeSegments(shape) {
   const cls = shape.getClassName();
   if (cls === 'Line') {
     const pts = shape.points();
@@ -53,7 +55,7 @@ function getShapeSegments(shape) {
   return [];
 }
 
-function getNearestPointOnSegment(pos, a, b) {
+export function getNearestPointOnSegment(pos, a, b) {
   const dx = b.x - a.x;
   const dy = b.y - a.y;
   const lenSq = dx * dx + dy * dy;
@@ -62,7 +64,7 @@ function getNearestPointOnSegment(pos, a, b) {
   return { x: a.x + dx * t, y: a.y + dy * t };
 }
 
-function getSegmentIntersection(s1, s2) {
+export function getSegmentIntersection(s1, s2) {
   const x1 = s1.a.x, y1 = s1.a.y, x2 = s1.b.x, y2 = s1.b.y;
   const x3 = s2.a.x, y3 = s2.a.y, x4 = s2.b.x, y4 = s2.b.y;
   // Denominador: se ~0 os segmentos são paralelos ou colineares
@@ -79,20 +81,20 @@ function getSegmentIntersection(s1, s2) {
   };
 }
 
-function getShapeBounds(shape) {
+export function getShapeBounds(shape) {
   const rect = shape.getClientRect({ relativeTo: stage });
   return { x1: rect.x, y1: rect.y, x2: rect.x + rect.width, y2: rect.y + rect.height };
 }
 
-function boundsInside(bounds, box) {
+export function boundsInside(bounds, box) {
   return bounds.x1 >= box.x1 && bounds.y1 >= box.y1 && bounds.x2 <= box.x2 && bounds.y2 <= box.y2;
 }
 
-function boundsIntersects(bounds, box) {
+export function boundsIntersects(bounds, box) {
   return bounds.x1 <= box.x2 && bounds.x2 >= box.x1 && bounds.y1 <= box.y2 && bounds.y2 >= box.y1;
 }
 
-function getDistancePointToRectEdge(pos, x1, y1, x2, y2) {
+export function getDistancePointToRectEdge(pos, x1, y1, x2, y2) {
   const minX = Math.min(x1, x2);
   const maxX = Math.max(x1, x2);
   const minY = Math.min(y1, y2);
@@ -112,7 +114,7 @@ function getDistancePointToRectEdge(pos, x1, y1, x2, y2) {
   return minDist;
 }
 
-function getShapePickDistance(shape, pos) {
+export function getShapePickDistance(shape, pos) {
   const cls = shape.getClassName();
   if (cls === 'Line') {
     const pts = shape.points();
@@ -149,7 +151,7 @@ function getShapePickDistance(shape, pos) {
   return Infinity;
 }
 
-function getPickPriority(shape) {
+export function getPickPriority(shape) {
   if (!shape || !shape.getClassName) return 0;
   const cls = shape.getClassName();
   if (cls === 'Line') return 40;
@@ -159,7 +161,7 @@ function getPickPriority(shape) {
   return 0;
 }
 
-function findClosestSelectableShape(pos, tolerancePx = 12) {
+export function findClosestSelectableShape(pos, tolerancePx = 12) {
   const tolerance = tolerancePx / state.scale;
   const tieTolerance = Math.max(0.15 / state.scale, tolerance * 0.08);
   let bestShape = null;
@@ -182,11 +184,11 @@ function findClosestSelectableShape(pos, tolerancePx = 12) {
   return bestShape;
 }
 
-function isOsnapModeEnabled(mode) {
+export function isOsnapModeEnabled(mode) {
   return !!(state.osnap && state.osnapModes && state.osnapModes[mode]);
 }
 
-function projectPointToLine(pos, a, b) {
+export function projectPointToLine(pos, a, b) {
   const dx = b.x - a.x;
   const dy = b.y - a.y;
   const lenSq = dx * dx + dy * dy;
@@ -198,7 +200,7 @@ function projectPointToLine(pos, a, b) {
   };
 }
 
-function getExtensionSnapCandidate(pos, a, b) {
+export function getExtensionSnapCandidate(pos, a, b) {
   const projected = projectPointToLine(pos, a, b);
   if (!projected) return null;
   if (projected.t >= 0 && projected.t <= 1) return null;
@@ -216,7 +218,7 @@ function getExtensionSnapCandidate(pos, a, b) {
 }
 
 // 5. Snapping (Object Snap)
-function getSmartSnapPoint(pos) {
+export function getSmartSnapPoint(pos) {
   if (!pos) return { point: {x:0,y:0}, type: null };
 
   let closestDist = state.snappingTolerance / state.scale;
@@ -462,7 +464,7 @@ function getSmartSnapPoint(pos) {
   return snapPoint ? { point: snapPoint, type: snapType } : { point: pos, type: null };
 }
 
-function getSnapLabel(type) {
+export function getSnapLabel(type) {
   const labels = {
     endpoint:      'PONTO FINAL',
     corner:        'CANTO',
@@ -480,7 +482,7 @@ function getSnapLabel(type) {
 }
 
 // LÃ³gica do Ortho
-function applyOrtho(startPos, endPos) {
+export function applyOrtho(startPos, endPos) {
   if (!state.ortho) return endPos;
   const dx = Math.abs(endPos.x - startPos.x);
   const dy = Math.abs(endPos.y - startPos.y);

@@ -4,7 +4,7 @@
   "private": true,
   "scripts": {
     "dev": "vite",
-    "build": "npm run build:core",
+    "build": "npm run build:core && vite build",
     "preview": "vite preview",
     "build:core": "node ./node_modules/typescript/bin/tsc -p tsconfig.json",
     "check:js": "node --check main.js && powershell -NoProfile -Command \"Get-ChildItem js -Filter *.js | ForEach-Object { node --check $_.FullName }\"",
@@ -13,5 +13,8 @@
   "devDependencies": {
     "typescript": "^5.9.3",
     "vite": "^7.2.0"
+  },
+  "dependencies": {
+    "konva": "^10.3.0"
   }
 }

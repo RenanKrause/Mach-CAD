@@ -1,27 +1,29 @@
-﻿// Elementos da UI
-const coordsDisplay = document.getElementById('coords-display');
-const toolStatus = document.getElementById('tool-status');
-const measureTooltip = document.getElementById('measure-tooltip');
-const layersList = document.getElementById('layers-list');
-const btnOrtho = document.getElementById('btn-ortho');
-const btnOsnap = document.getElementById('btn-osnap');
-const btnOsnapMenu = document.getElementById('btn-osnap-menu');
-const osnapMenu = document.getElementById('osnap-menu');
-const btnGrid = document.getElementById('btn-grid');
-const btnTheme = document.getElementById('btn-theme');
-const themeLabel = document.getElementById('theme-label');
-const dynamicInputContainer = document.getElementById('dynamic-input-container');
-const dynamicInput = document.getElementById('dynamic-input');
-const dynamicInput2 = document.getElementById('dynamic-input-2');
-const editModal = document.getElementById('edit-modal');
-const editModalTitle = document.getElementById('edit-modal-title');
-const editModalBody = document.getElementById('edit-modal-body');
-const editModalOk = document.getElementById('edit-modal-ok');
-const editModalCancel = document.getElementById('edit-modal-cancel');
-const industrialHeader = document.querySelector('.industrial-header');
+import Konva from 'konva';
+
+// Elementos da UI
+export const coordsDisplay = document.getElementById('coords-display');
+export const toolStatus = document.getElementById('tool-status');
+export const measureTooltip = document.getElementById('measure-tooltip');
+export const layersList = document.getElementById('layers-list');
+export const btnOrtho = document.getElementById('btn-ortho');
+export const btnOsnap = document.getElementById('btn-osnap');
+export const btnOsnapMenu = document.getElementById('btn-osnap-menu');
+export const osnapMenu = document.getElementById('osnap-menu');
+export const btnGrid = document.getElementById('btn-grid');
+export const btnTheme = document.getElementById('btn-theme');
+export const themeLabel = document.getElementById('theme-label');
+export const dynamicInputContainer = document.getElementById('dynamic-input-container');
+export const dynamicInput = document.getElementById('dynamic-input');
+export const dynamicInput2 = document.getElementById('dynamic-input-2');
+export const editModal = document.getElementById('edit-modal');
+export const editModalTitle = document.getElementById('edit-modal-title');
+export const editModalBody = document.getElementById('edit-modal-body');
+export const editModalOk = document.getElementById('edit-modal-ok');
+export const editModalCancel = document.getElementById('edit-modal-cancel');
+export const industrialHeader = document.querySelector('.industrial-header');
 
 // Estado Global
-const state = {
+export const state = {
   tool: 'select',
   ortho: false,
   osnap: true,
@@ -43,10 +45,10 @@ const state = {
   },
   drawing: false,
   startPoint: null,
-  tempShape: null, // Forma sendo desenhada
-  tempLine: null,  // Linha de guia (para arcos/etc)
-  clickCount: 0,   // Quantos cliques na ferramenta atual
-  points: [],      // Pontos para ferramentas multi-clique
+  tempShape: null,
+  tempLine: null,
+  clickCount: 0,
+  points: [],
   snappingTolerance: 22,
   defaultStrokeWidth: 1.2,
   gridSnap: false,
@@ -72,27 +74,29 @@ const state = {
     start: null,
     rect: null,
     mode: 'cross'
-  }
+  },
+  isPanning: false,
+  lastPointerPos: { x: 0, y: 0 }
 };
 
 // 1. Setup do Konva
-const container = document.getElementById('cad-container');
-const stage = new Konva.Stage({
+export const container = document.getElementById('cad-container');
+export const stage = new Konva.Stage({
   container: 'cad-container',
   width: container.clientWidth || window.innerWidth,
   height: container.clientHeight || window.innerHeight,
-  draggable: false // O Pan serÃ¡ tratado no clique do meio
+  draggable: false
 });
 
 // Camada de Grid (Fundo)
-const gridLayer = new Konva.Layer({ listening: false });
+export const gridLayer = new Konva.Layer({ listening: false });
 stage.add(gridLayer);
 
 // Camada de UI (Snaps)
-const uiLayer = new Konva.Layer({ listening: true });
+export const uiLayer = new Konva.Layer({ listening: true });
 stage.add(uiLayer);
 
-const snapMarker = new Konva.Shape({
+export const snapMarker = new Konva.Shape({
   stroke: getThemeColor('accent'),
   strokeWidth: 2,
   visible: false,
@@ -100,7 +104,7 @@ const snapMarker = new Konva.Shape({
   sceneFunc: function (context, shape) {
     const type = shape.getAttr('snapType');
     if (!type) return;
-    const s = 7 / state.scale; // Tamanho visual fixo
+    const s = 7 / state.scale;
     context.beginPath();
     if (type === 'endpoint' || type === 'corner' || type === 'grid') {
       context.rect(-s, -s, s * 2, s * 2);
@@ -133,7 +137,7 @@ const snapMarker = new Konva.Shape({
 });
 uiLayer.add(snapMarker);
 
-const snapLabel = new Konva.Text({
+export const snapLabel = new Konva.Text({
   text: '',
   fill: getThemeColor('text'),
   fontFamily: 'IBM Plex Mono',
@@ -144,16 +148,15 @@ const snapLabel = new Konva.Text({
 });
 uiLayer.add(snapLabel);
 
-function isEditableTarget(target) {
+export function isEditableTarget(target) {
   if (!target) return false;
   return ['INPUT', 'SELECT', 'TEXTAREA'].includes(target.tagName) || target.isContentEditable;
 }
 
-function getThemeColor(name) {
+export function getThemeColor(name) {
   return getComputedStyle(document.documentElement).getPropertyValue(`--${name}`).trim();
 }
 
-function getThemeMode() {
+export function getThemeMode() {
   return document.documentElement.dataset.theme === 'light' ? 'light' : 'dark';
 }
-

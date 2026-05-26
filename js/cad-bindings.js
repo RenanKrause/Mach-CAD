@@ -1,3 +1,10 @@
+import { state, btnOrtho, btnOsnap, btnOsnapMenu, osnapMenu, btnGrid, btnTheme, themeLabel, toolStatus, snapMarker, snapLabel, uiLayer, industrialHeader, getThemeColor, getThemeMode } from './cad-setup.js';
+import { updateGrips } from './cad-grips.js';
+import { drawGrid } from './cad-viewport.js';
+import { pushCommandLog } from './cad-command.js';
+import { clearSelection } from './cad-ui.js';
+import { tryJoinSelectedShapes } from './tool-join.js';
+import { askOffsetDistance } from './tool-offset.js';
 ﻿// UI Event Listeners
 document.querySelectorAll('.tool-btn:not(.toggle-btn)').forEach(btn => {
   btn.addEventListener('click', (e) => {
@@ -143,7 +150,7 @@ function toggleOsnapMenu() {
   updateOsnapUIState();
 }
 
-function toggleOrtho() {
+export function toggleOrtho() {
   state.ortho = !state.ortho;
   if(state.ortho) {
     btnOrtho.classList.add('on');
@@ -152,7 +159,7 @@ function toggleOrtho() {
   }
 }
 
-function toggleOsnap() {
+export function toggleOsnap() {
   state.osnap = !state.osnap;
   if (state.osnap) {
     ensureAtLeastOneOsnapMode();
@@ -160,7 +167,7 @@ function toggleOsnap() {
   updateOsnapUIState();
 }
 
-function toggleGridSnap() {
+export function toggleGridSnap() {
   state.gridSnap = !state.gridSnap;
   if (state.gridSnap) {
     btnGrid.classList.add('on');
@@ -169,7 +176,7 @@ function toggleGridSnap() {
   }
 }
 
-function applyTheme(theme) {
+export function applyTheme(theme) {
   const nextTheme = theme === 'light' ? 'light' : 'dark';
   state.theme = nextTheme;
   document.documentElement.dataset.theme = nextTheme;
@@ -192,7 +199,7 @@ function applyTheme(theme) {
   uiLayer.batchDraw();
 }
 
-function toggleTheme() {
+export function toggleTheme() {
   applyTheme(getThemeMode() === 'light' ? 'dark' : 'light');
 }
 

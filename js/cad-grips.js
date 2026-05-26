@@ -1,4 +1,8 @@
-function clearGrips() {
+import { state, uiLayer, getThemeColor } from './cad-setup.js';
+import { isShapeLayerEditable } from './cad-layers.js';
+import { updatePropertiesPanel } from './cad-properties.js';
+import { commitHistory } from './cad-history.js';
+export function clearGrips() {
   state.grips.forEach(grip => grip.destroy());
   state.grips = [];
   uiLayer.batchDraw();
@@ -8,7 +12,7 @@ function getGripSize() {
   return 8 / state.scale;
 }
 
-function makeGrip(x, y, onDragMove, onDragEnd) {
+export function makeGrip(x, y, onDragMove, onDragEnd) {
   const size = getGripSize();
   const grip = new Konva.Rect({
     x,
@@ -143,7 +147,7 @@ function addArcGrips(shape) {
   });
 }
 
-function updateGrips() {
+export function updateGrips() {
   clearGrips();
   if (state.tool !== 'select' || state.selectedShapes.length !== 1) return;
 

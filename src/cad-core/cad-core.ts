@@ -1,4 +1,4 @@
-namespace CadCore {
+export namespace CadCore {
   export const version = '0.1.0';
 
   export type EntityType = 'line' | 'polyline' | 'spline' | 'rect' | 'circle' | 'arc' | 'dimension';
@@ -305,4 +305,3 @@ namespace CadCore {
   }
 }
 
-(globalThis as unknown as { CadCore: typeof CadCore }).CadCore = CadCore;

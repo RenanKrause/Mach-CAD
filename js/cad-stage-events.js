@@ -1,6 +1,17 @@
+import { state, stage, gridLayer, uiLayer, snapMarker, snapLabel } from './cad-setup.js';
+import { getActiveLayer, isShapeLayerEditable } from './cad-layers.js';
+import { getRelativePointerPosition, updateCoords, getSmartSnapPoint, getSnapLabel, findClosestSelectableShape } from './cad-geometry.js';
+import { selectShape, clearSelection, showEditModal } from './cad-ui.js';
+import { moveState, cloneShapeData, rotateShape, scaleShape, mirrorShape, copyShape } from './cad-edit.js';
+import { commitHistory } from './cad-history.js';
+import { updateGrips } from './cad-grips.js';
+import { updatePropertiesPanel } from './cad-properties.js';
+import { startSelectionWindow, updateSelectionWindow, finishSelectionWindow } from './cad-selection-window.js';
+import { handleToolClick, handleToolMove, finishPolyline } from './cad-tools.js';
+import { drawGrid } from './cad-viewport.js';
 ﻿stage.on('mousedown', (e) => {
   if (e.evt.button === 1) { // Middle click -> Pan
-    isPanning = true;
+    state.isPanning = true;
     stage.container().style.cursor = 'grab';
     return;
   }
@@ -134,7 +145,7 @@
 });
 
 stage.on('mousemove', (e) => {
-  lastPointerPos = stage.getPointerPosition();
+  state.lastPointerPos = stage.getPointerPosition();
   const rawPos = getRelativePointerPosition();
   if (!rawPos) return;
   const snapData = getSmartSnapPoint(rawPos);
@@ -160,7 +171,7 @@ stage.on('mousemove', (e) => {
     }
   }
 
-  if (isPanning) {
+  if (state.isPanning) {
     const dx = e.evt.movementX;
     const dy = e.evt.movementY;
     stage.position({ x: stage.x() + dx, y: stage.y() + dy });
@@ -201,7 +212,7 @@ stage.on('mousemove', (e) => {
 
 stage.on('mouseup', (e) => {
   if (e.evt.button === 1) {
-    isPanning = false;
+    state.isPanning = false;
     stage.container().style.cursor = 'crosshair';
   }
   if (e.evt.button === 0 && state.tool === 'move' && moveState.dragging) {

@@ -1,5 +1,7 @@
-﻿// 3. Grid e CÃ¢mera (Zoom e Pan)
-function drawGrid() {
+import { state, stage, gridLayer, uiLayer, snapMarker, snapLabel, container, getThemeColor } from './cad-setup.js';
+import { updateGrips } from './cad-grips.js';
+﻿// 3. Grid e Camera (Zoom e Pan)
+export function drawGrid() {
   gridLayer.destroyChildren();
   const gridSize = 24; // Malha tÃ©cnica do Blueprint
   const scale = stage.scaleX();
@@ -58,7 +60,7 @@ stage.on('wheel', (e) => {
 });
 
 // Resize window
-function resizeStageToContainer() {
+export function resizeStageToContainer() {
   const rect = container.getBoundingClientRect();
   stage.width(rect.width);
   stage.height(rect.height);

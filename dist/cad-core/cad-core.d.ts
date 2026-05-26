@@ -1,4 +1,4 @@
-declare namespace CadCore {
+export declare namespace CadCore {
     const version = "0.1.0";
     type EntityType = 'line' | 'polyline' | 'spline' | 'rect' | 'circle' | 'arc' | 'dimension';
     type ColorMode = 'layer' | 'manual';
