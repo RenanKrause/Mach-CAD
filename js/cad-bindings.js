@@ -5,6 +5,7 @@ import { pushCommandLog } from './cad-command.js';
 import { clearSelection } from './cad-ui.js';
 import { tryJoinSelectedShapes } from './tool-join.js';
 import { askOffsetDistance } from './tool-offset.js';
+import { askFilletRadius } from './tool-fillet.js';
 ﻿// UI Event Listeners
 document.querySelectorAll('.tool-btn:not(.toggle-btn)').forEach(btn => {
   btn.addEventListener('click', (e) => {
@@ -27,6 +28,16 @@ document.querySelectorAll('.tool-btn:not(.toggle-btn)').forEach(btn => {
     if (state.tool !== 'trim') {
       state.trimCuttingShapes = [];
     }
+    // Cancel pending fillet first-line selection when switching tools
+    if (state.tool !== 'fillet' && state.filletLine1) {
+      const orig = state.filletLine1.shape.getAttr('_filletHighlight');
+      if (orig) {
+        state.filletLine1.shape.stroke(orig);
+        state.filletLine1.shape.setAttr('_filletHighlight', null);
+        state.filletLine1.shape.getLayer()?.batchDraw();
+      }
+      state.filletLine1 = null;
+    }
     if (state.tool === 'trim') {
       const cutters = (state.selectedShapes || []).filter(shape => shape && shape.getLayer);
       state.trimCuttingShapes = cutters;
@@ -48,6 +59,9 @@ document.querySelectorAll('.tool-btn:not(.toggle-btn)').forEach(btn => {
     }
     if (state.tool === 'offset' && typeof askOffsetDistance === 'function') {
       askOffsetDistance();
+    }
+    if (state.tool === 'fillet' && typeof askFilletRadius === 'function') {
+      askFilletRadius(true); // sempre pergunta para fácil troca de raio
     }
   });
 });

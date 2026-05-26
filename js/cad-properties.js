@@ -193,7 +193,7 @@ function addSingleShapeProperties(shape) {
     addPropNumber('CX', shape.x(), value => applyShapeEdit(shape, () => shape.x(value)));
     addPropNumber('CY', shape.y(), value => applyShapeEdit(shape, () => shape.y(value)));
     addPropNumber('RAIO', shape.outerRadius(), value => applyShapeEdit(shape, () => {
-      shape.innerRadius(Math.max(0.1, value));
+      shape.innerRadius(0);
       shape.outerRadius(Math.max(0.1, value));
     }));
     addPropNumber('ANG.', shape.angle(), value => applyShapeEdit(shape, () => shape.angle(value)));

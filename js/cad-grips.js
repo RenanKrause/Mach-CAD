@@ -141,7 +141,7 @@ function addArcGrips(shape) {
   });
   makeGrip(shape.x() + shape.outerRadius(), shape.y(), (pos) => {
     const radius = Math.max(0.1, Math.hypot(pos.x - shape.x(), pos.y - shape.y()));
-    shape.innerRadius(radius);
+    shape.innerRadius(0);
     shape.outerRadius(radius);
     shape.getLayer().batchDraw();
   });

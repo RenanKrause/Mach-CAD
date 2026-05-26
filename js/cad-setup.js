@@ -58,6 +58,8 @@ export const state = {
   scale: 1,
   theme: document.documentElement.dataset.theme || 'dark',
   offsetDistance: null,
+  filletRadius: null,
+  filletLine1: null,
   selectedShapes: [],
   trimCuttingShapes: [],
   renamingLayerId: null,

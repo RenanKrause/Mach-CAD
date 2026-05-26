@@ -13,6 +13,7 @@ import { enablePrecisePicking } from './tool-geometry.js';
 import { trimCircleShapeAtClick, trimArcShapeAtClick, trimLineShapeAtClick, convertRectToTrimLine } from './tool-trim.js';
 import { tryJoinSelectedShapes, convertShapeToJoinableLine, combineFlatPointChains, normalizeLineClosure } from './tool-join.js';
 import { askOffsetDistance, applyOffsetFromClick } from './tool-offset.js';
+import { askFilletRadius, handleFilletClick } from './tool-fillet.js';
 
 // ── Desenho: lógica principal das ferramentas ─────────────────────────────────
 
@@ -256,7 +257,7 @@ export function handleToolClick(pos, targetShape) {
       state.startAngle = Math.atan2(dy, dx) * 180 / Math.PI;
       state.tempShape = new Konva.Arc({
         x: state.startPoint.x, y: state.startPoint.y,
-        innerRadius: state.radius, outerRadius: state.radius,
+        innerRadius: 0, outerRadius: state.radius,
         angle: 0, rotation: state.startAngle,
         stroke: color, strokeWidth: drawStrokeWidth,
         lineCap: 'butt',
@@ -380,8 +381,10 @@ export function handleToolClick(pos, targetShape) {
       if (trimTarget && trimTarget.getLayer && trimTarget.getLayer()) {
         if (trimTarget.lineCap) trimTarget.lineCap('butt');
       }
-      const targetLayer = trimTarget.getLayer();
-      if (targetLayer) targetLayer.batchDraw();
+      // Redesenha TODAS as camadas visíveis: o trim pode destruir a shape alvo
+      // (ex: círculo → arco), tornando trimTarget.getLayer() null. O auto-trim
+      // também pode modificar shapes em camadas diferentes.
+      state.layers.forEach(l => { if (l.visible && l.konvaLayer) l.konvaLayer.batchDraw(); });
       updateLayersUI();
       updatePropertiesPanel();
       updateGrips();
@@ -439,6 +442,12 @@ export function handleToolClick(pos, targetShape) {
     if (!applyOffsetFromClick(clickPos, targetShape) && typeof pushCommandLog === 'function') {
       pushCommandLog('AFASTAR selecione uma linha');
     }
+  }
+
+  else if (state.tool === 'fillet') {
+    const clickPos = getRelativePointerPosition() || pos;
+    if (!clickPos) return;
+    handleFilletClick(clickPos, targetShape);
   }
 }
 
@@ -575,6 +584,17 @@ window.addEventListener('keydown', (e) => {
         state.tempShape.stroke(getActiveLayerColor());
         state.tempShape = null;
         state.clickCount = 0;
+      }
+      // Cancel pending fillet first-line selection
+      if (state.tool === 'fillet' && state.filletLine1) {
+        const orig = state.filletLine1.shape.getAttr('_filletHighlight');
+        if (orig) {
+          state.filletLine1.shape.stroke(orig);
+          state.filletLine1.shape.setAttr('_filletHighlight', null);
+          state.filletLine1.shape.getLayer()?.batchDraw();
+        }
+        state.filletLine1 = null;
+        if (typeof pushCommandLog === 'function') pushCommandLog('CHANFRAR cancelado');
       }
     }
     clearSelection();

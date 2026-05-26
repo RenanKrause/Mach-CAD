@@ -117,7 +117,7 @@ export function createShapeFromData(data, layerObj) {
         ...common,
         x: data.x,
         y: data.y,
-        innerRadius: data.innerRadius,
+        innerRadius: 0,
         outerRadius: data.outerRadius,
         angle: data.angle,
         lineCap: data.lineCap || 'butt'

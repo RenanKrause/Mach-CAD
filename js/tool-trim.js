@@ -84,7 +84,7 @@ function createArcFromCircleTrim(circleShape, startAngle, sweepAngle) {
   const arcShape = new Konva.Arc({
     x: circleShape.x(),
     y: circleShape.y(),
-    innerRadius: circleShape.radius(),
+    innerRadius: 0,
     outerRadius: circleShape.radius(),
     angle: sweepAngle,
     rotation: startAngle,
@@ -185,6 +185,7 @@ export function trimCircleShapeAtClick(circleShape, clickPos, referenceShapes = 
 
 function createArcCloneFromSource(sourceArc, startAngle, sweepAngle) {
   const clone = sourceArc.clone({ rotation: startAngle, angle: sweepAngle, listening: true });
+  clone.innerRadius(0);
   clone.hasSelection = false;
   clone.originalStroke = null;
   clone.setAttr('entityId', `ent_${Date.now()}_${Math.random().toString(16).slice(2)}`);
@@ -194,6 +195,7 @@ function createArcCloneFromSource(sourceArc, startAngle, sweepAngle) {
 export function trimArcShapeAtClick(arcShape, clickPos, referenceShapes = null) {
   if (!arcShape || arcShape.getClassName() !== 'Arc' || !clickPos) return false;
 
+  arcShape.innerRadius(0); // Normaliza arcos antigos — innerRadius != 0 fecha o path e quebra lineCap
   const cx = arcShape.x();
   const cy = arcShape.y();
   const radius = arcShape.outerRadius ? arcShape.outerRadius() : arcShape.radius();
@@ -346,6 +348,33 @@ function getPolylineTrimIntersections(targetShape, points, referenceShapes = nul
   return intersections;
 }
 
+// Para polilinha fechada: retorna a peça mantida de afterHit → … → beforeHit (sentido positivo).
+// O trecho REMOVIDO vai de beforeHit → wraparound → afterHit.
+// Pré-condição: afterHit.s < beforeHit.s (os dois hits são os vizinhos circulares do clique).
+function buildClosedPolylineKeptPiece(vertices, beforeHit, afterHit) {
+  const epsilon = 0.0001;
+  const result = [];
+
+  if (afterHit.t < 1 - epsilon) {
+    result.push({ x: afterHit.point.x, y: afterHit.point.y });
+  } else {
+    const v = vertices[afterHit.segmentIndex + 1];
+    result.push({ x: v.x, y: v.y });
+  }
+
+  for (let i = afterHit.segmentIndex + 1; i <= beforeHit.segmentIndex; i++) {
+    appendPointIfDifferent(result, vertices[i]);
+  }
+
+  if (beforeHit.t > epsilon) {
+    appendPointIfDifferent(result, { x: beforeHit.point.x, y: beforeHit.point.y });
+  } else {
+    appendPointIfDifferent(result, vertices[beforeHit.segmentIndex]);
+  }
+
+  return result;
+}
+
 function buildSplitPolylinePoints(vertices, beforeHit, afterHit) {
   const epsilon = 0.0001;
   const left = vertices.slice(0, beforeHit.segmentIndex + 1).map(p => ({ x: p.x, y: p.y }));
@@ -422,7 +451,45 @@ function trimPolylineWithSplit(shape, points, segmentInfo, intersections, refere
   const globalIntersections = getPolylineTrimIntersections(shape, points, referenceShapes);
   const beforeHits = globalIntersections.filter(hit => hit.s < clickS - 0.0001).sort((a, b) => b.s - a.s);
   const afterHits  = globalIntersections.filter(hit => hit.s > clickS + 0.0001).sort((a, b) => a.s - b.s);
-  if (beforeHits.length === 0 || afterHits.length === 0) return false;
+
+  if (beforeHits.length === 0 || afterHits.length === 0) {
+    // Para polilinhas fechadas (primeiro ponto ≈ último ponto), o clique pode estar na "costura"
+    // do parâmetro (antes da 1ª interseção ou depois da última). Nesse caso fazemos um trim
+    // circular: mantemos apenas a peça que vai de afterHit até beforeHit pelo caminho longo.
+    if (globalIntersections.length >= 2) {
+      const vFirst = vertices[0];
+      const vLast  = vertices[vertices.length - 1];
+      const isClosed =
+        Math.abs(vFirst.x - vLast.x) < 0.01 &&
+        Math.abs(vFirst.y - vLast.y) < 0.01;
+
+      if (isClosed) {
+        let wrapBefore, wrapAfter;
+        if (beforeHits.length === 0) {
+          // Clique antes da 1ª interseção → vizinho circular "antes" é o último hit
+          wrapBefore = afterHits[afterHits.length - 1]; // maior s
+          wrapAfter  = afterHits[0];                    // menor s
+        } else {
+          // Clique depois da última interseção → vizinho circular "depois" é o 1º hit
+          wrapBefore = beforeHits[0];                   // maior s (mais próximo do clique)
+          wrapAfter  = globalIntersections[0];          // menor s
+        }
+
+        if (wrapBefore && wrapAfter && wrapAfter.s < wrapBefore.s) {
+          const kept = buildClosedPolylineKeptPiece(vertices, wrapBefore, wrapAfter);
+          if (kept.length >= 2) {
+            const flat = pointListToFlatPoints(kept);
+            if (flat.length >= 4) {
+              shape.points(flat);
+              enablePrecisePicking(shape);
+              return true;
+            }
+          }
+        }
+      }
+    }
+    return false;
+  }
 
   const beforeHit = beforeHits[0];
   const afterHit  = afterHits[0];
