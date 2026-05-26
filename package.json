@@ -6,7 +6,7 @@
     "dev": "vite",
     "build": "npm run build:core",
     "preview": "vite preview",
-    "build:core": "tsc -p tsconfig.json",
+    "build:core": "node ./node_modules/typescript/bin/tsc -p tsconfig.json",
     "check:js": "node --check main.js && powershell -NoProfile -Command \"Get-ChildItem js -Filter *.js | ForEach-Object { node --check $_.FullName }\"",
     "check": "npm run build:core && npm run check:js"
   },
